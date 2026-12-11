@@ -1,0 +1,207 @@
+import { DisputeMediation } from '../models/DisputeMediation.model.js';
+import { Inspection } from '../models/Inspection.model.js';
+import { IncidentLog } from '../models/IncidentLog.model.js';
+import { Unit } from '../models/Unit.model.js';
+import { Tenancy } from '../models/Tenancy.model.js';
+import {
+  calculateProportionalRefundSplit,
+  evaluateFairnessRating,
+} from '../services/deduction.service.js';
+import { AppError, asyncHandler } from '../middlewares/error.middleware.js';
+import { emitTenancyEvent } from '../sockets/socketManager.js';
+
+async function applyRefundSplitsToTenancy(tenancy, unit, finalApprovedDeduction) {
+  const splits = calculateProportionalRefundSplit({
+    totalDeposit: unit.securityDepositAmount,
+    totalApprovedDeduction: finalApprovedDeduction,
+    tenants: tenancy.tenants,
+  });
+
+  const byUser = new Map(splits.map((s) => [s.userId, s]));
+  for (const participant of tenancy.tenants) {
+    const split = byUser.get(String(participant.userId));
+    if (split) {
+      participant.refundRecord.refundableAmount = split.refundableAmount;
+    }
+  }
+  await tenancy.save();
+  return splits;
+}
+
+export const submitDeductionClaims = asyncHandler(async (req, res) => {
+  const tenancy = req.tenancy;
+  const { claimedDeductions } = req.body;
+
+  const unit = await Unit.findById(tenancy.unitId).lean();
+  if (!unit) throw new AppError('Unit not found', 404, 'UNIT_NOT_FOUND');
+
+  const [moveIn, moveOut, ackIncidents] = await Promise.all([
+    Inspection.findOne({ tenancyId: tenancy._id, type: 'MOVE_IN' }).lean(),
+    Inspection.findOne({ tenancyId: tenancy._id, type: 'MOVE_OUT' }).lean(),
+    IncidentLog.find({ tenancyId: tenancy._id, acknowledgmentStatus: 'ACKNOWLEDGED' })
+      .select('linkedItemId')
+      .lean(),
+  ]);
+
+  const moveInByItem = new Map((moveIn?.items || []).map((i) => [i.itemId, i]));
+  const moveOutByItem = new Map((moveOut?.items || []).map((i) => [i.itemId, i]));
+  const ackItemIds = new Set(ackIncidents.map((inc) => inc.linkedItemId));
+
+  const enrichedClaims = claimedDeductions.map((claim) => {
+    const mIn = moveInByItem.get(claim.linkedItemId);
+    const mOut = moveOutByItem.get(claim.linkedItemId);
+    const fairnessRating = evaluateFairnessRating({
+      approxAgeYears: mIn?.approxAgeYears || 0,
+      moveInCondition: mIn?.condition || 'GOOD',
+      moveOutCondition: mOut?.condition || 'DAMAGED',
+      claimedAmount: claim.claimedAmount,
+      acknowledgedIncidentExists: ackItemIds.has(claim.linkedItemId),
+    });
+
+    return {
+      linkedItemId: claim.linkedItemId,
+      itemName: mOut?.itemName || mIn?.itemName || claim.itemName || 'Unit Item',
+      reason: claim.reason,
+      claimedAmount: Number(claim.claimedAmount),
+      fairnessRating,
+      tenantStatus: 'PENDING',
+    };
+  });
+
+  const dispute = await DisputeMediation.findOneAndUpdate(
+    { tenancyId: tenancy._id },
+    {
+      tenancyId: tenancy._id,
+      claimedDeductions: enrichedClaims,
+      preAgreedCleaningCharge: unit.preAgreedCleaningCharge || 0,
+      status: 'NEGOTIATING',
+    },
+    { upsert: true, new: true }
+  );
+
+  emitTenancyEvent(tenancy._id, 'dispute:claims_submitted', {
+    tenancyId: tenancy._id,
+    disputeId: dispute._id,
+  });
+
+  res.status(201).json({ success: true, dispute });
+});
+
+export const respondToDeductions = asyncHandler(async (req, res) => {
+  const tenancy = req.tenancy;
+  const { responses } = req.body; 
+
+  const dispute = await DisputeMediation.findOne({ tenancyId: tenancy._id });
+  if (!dispute) throw new AppError('No deduction claims found', 404, 'DISPUTE_NOT_FOUND');
+
+  if (dispute.status !== 'NEGOTIATING') {
+    throw new AppError('Dispute is no longer in NEGOTIATING stage', 400, 'INVALID_STATE');
+  }
+
+  const map = new Map(responses.map((r) => [r.linkedItemId, r.tenantStatus]));
+  for (const item of dispute.claimedDeductions) {
+    if (map.has(item.linkedItemId)) {
+      item.tenantStatus = map.get(item.linkedItemId);
+    }
+  }
+
+  const allAccepted = dispute.claimedDeductions.every((d) => d.tenantStatus === 'ACCEPTED');
+  let splits = null;
+
+  if (allAccepted) {
+    const claimsSum = dispute.claimedDeductions.reduce((s, d) => s + d.claimedAmount, 0);
+    const unit = await Unit.findById(tenancy.unitId).lean();
+    dispute.finalApprovedDeduction = Math.min(
+      unit.securityDepositAmount,
+      claimsSum + (dispute.preAgreedCleaningCharge || 0)
+    );
+    dispute.status = 'RESOLVED';
+    splits = await applyRefundSplitsToTenancy(tenancy, unit, dispute.finalApprovedDeduction);
+  }
+
+  await dispute.save();
+  res.json({ success: true, dispute, splits });
+});
+
+export const escalateToMediation = asyncHandler(async (req, res) => {
+  const dispute = await DisputeMediation.findById(req.params.id);
+  if (!dispute) throw new AppError('Dispute record not found', 404, 'DISPUTE_NOT_FOUND');
+
+  const tenancy = await Tenancy.findById(dispute.tenancyId);
+  if (!tenancy) throw new AppError('Tenancy not found', 404, 'TENANCY_NOT_FOUND');
+
+  const uid = String(req.user.id);
+  const isParticipant =
+    String(tenancy.ownerId) === uid || tenancy.tenants.some((t) => String(t.userId) === uid);
+  if (!isParticipant) {
+    throw new AppError('Unauthorized to escalate this dispute', 403, 'FORBIDDEN');
+  }
+
+  
+  if (dispute.mediationEscalated) {
+    throw new AppError('Mediation has already been requested for this tenancy', 400, 'MEDIATION_LIMIT_REACHED');
+  }
+
+  dispute.mediationEscalated = true;
+  dispute.status = 'MEDIATOR_REVIEW';
+  await dispute.save();
+
+  tenancy.status = 'DISPUTE_OPEN';
+  await tenancy.save();
+
+  emitTenancyEvent(tenancy._id, 'dispute:escalated', {
+    tenancyId: tenancy._id,
+    disputeId: dispute._id,
+  });
+
+  res.json({ success: true, dispute });
+});
+
+export const listMediatorQueue = asyncHandler(async (_req, res) => {
+  const disputes = await DisputeMediation.find({ status: 'MEDIATOR_REVIEW' })
+    .populate({
+      path: 'tenancyId',
+      populate: [
+        { path: 'buildingId', select: 'buildingName address' },
+        { path: 'unitId', select: 'unitNumber securityDepositAmount preAgreedCleaningCharge' },
+        { path: 'ownerId', select: 'fullName trustScore ownerVerification.status' },
+      ],
+    })
+    .sort({ updatedAt: 1 })
+    .lean();
+
+  res.json({ success: true, disputes });
+});
+
+export const resolveMediation = asyncHandler(async (req, res) => {
+  const { finalApprovedDeduction, mediatorDecisionNote } = req.body;
+
+  const dispute = await DisputeMediation.findById(req.params.id);
+  if (!dispute) throw new AppError('Dispute not found', 404, 'DISPUTE_NOT_FOUND');
+  if (dispute.status !== 'MEDIATOR_REVIEW') {
+    throw new AppError('Dispute must be in MEDIATOR_REVIEW state', 400, 'INVALID_STATE');
+  }
+
+  const tenancy = await Tenancy.findById(dispute.tenancyId);
+  const unit = await Unit.findById(tenancy.unitId).lean();
+
+  const cappedDeduction = Math.min(
+    unit.securityDepositAmount,
+    Math.max(0, Number(finalApprovedDeduction))
+  );
+
+  dispute.assignedMediatorId = req.user.id;
+  dispute.finalApprovedDeduction = cappedDeduction;
+  dispute.mediatorDecisionNote = mediatorDecisionNote;
+  dispute.status = 'RESOLVED';
+  await dispute.save();
+
+  const splits = await applyRefundSplitsToTenancy(tenancy, unit, cappedDeduction);
+
+  emitTenancyEvent(tenancy._id, 'dispute:resolved', {
+    tenancyId: tenancy._id,
+    finalApprovedDeduction: cappedDeduction,
+  });
+
+  res.json({ success: true, dispute, splits });
+});
