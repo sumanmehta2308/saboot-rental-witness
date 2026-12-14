@@ -9,19 +9,26 @@ export default function MidStayIncidentModal({ isOpen, onClose, items = [], onSu
   const [description, setDescription] = useState('');
   const [mediaUrls, setMediaUrls] = useState([]);
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState(null);
 
   if (!isOpen) return null;
 
   const handlePhoto = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const res = await uploadFile(file, 'incident');
-    setMediaUrls((prev) => [...prev, res.rawUrl]);
+    setError(null);
+    try {
+      const res = await uploadFile(file, 'incident');
+      setMediaUrls((prev) => [...prev, res.rawUrl]);
+    } catch (err) {
+      setError(err.response?.data?.message || err.message || 'Photo upload failed');
+    }
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setSaving(true);
+    setError(null);
     try {
       await onSubmit({
         linkedItemId: linkedItemId || items[0]?.itemId,
@@ -33,31 +40,33 @@ export default function MidStayIncidentModal({ isOpen, onClose, items = [], onSu
       setDescription('');
       setMediaUrls([]);
       onClose();
+    } catch (err) {
+      setError(err.response?.data?.message || 'Failed to log incident');
     } finally {
       setSaving(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-      <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/50 p-4 backdrop-blur-xs">
+      <div className="w-full max-w-lg rounded-xl border border-gray-200 bg-white p-6 shadow-xl">
         <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2 font-bold text-slate-900">
-            <Wrench className="h-5 w-5 text-blue-700" />
-            <span>Log Mid-Stay Incident</span>
+          <div className="flex items-center gap-2.5 font-bold text-gray-900">
+            <Wrench className="h-5 w-5 text-[#0F766E]" />
+            <span className="text-base">Log Mid-Stay Incident</span>
           </div>
-          <button onClick={onClose} className="text-slate-400 hover:text-slate-700">
+          <button onClick={onClose} className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-700">
             <X className="h-5 w-5" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="mt-4 space-y-3">
+        <form onSubmit={handleSubmit} className="mt-5 space-y-4">
           <div>
-            <label className="block text-xs font-semibold text-slate-600">Affected Item</label>
+            <label className="sb-label">Affected Item</label>
             <select
               value={linkedItemId || items[0]?.itemId || ''}
               onChange={(e) => setLinkedItemId(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className="sb-input"
             >
               {items.map((item) => (
                 <option key={item.itemId} value={item.itemId}>
@@ -68,41 +77,43 @@ export default function MidStayIncidentModal({ isOpen, onClose, items = [], onSu
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-600">Issue Title</label>
+            <label className="sb-label">Issue Title</label>
             <input
               type="text"
               required
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="e.g. Bathroom wall seepage from upper flat"
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className="sb-input"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-600">Details</label>
+            <label className="sb-label">Details</label>
             <textarea
               rows={3}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Describe what happened and when"
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className="sb-input"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-600">Evidence Photo</label>
-            <input type="file" accept="image/*" onChange={handlePhoto} className="mt-1 text-xs" />
-            {uploading && <p className="text-xs text-blue-700">Uploading photo...</p>}
+            <label className="sb-label">Evidence Photo</label>
+            <input type="file" accept="image/*" onChange={handlePhoto} className="mt-1 block text-sm text-gray-600" />
+            {uploading && <p className="mt-1 text-sm text-[#0F766E]">Uploading photo...</p>}
             {mediaUrls.length > 0 && (
-              <p className="mt-1 text-xs text-emerald-700">{mediaUrls.length} photo(s) attached</p>
+              <p className="mt-1 text-sm font-medium text-emerald-700">{mediaUrls.length} photo(s) attached</p>
             )}
           </div>
+
+          {error && <p className="rounded-lg bg-rose-50 p-2.5 text-xs text-rose-700">{error}</p>}
 
           <button
             type="submit"
             disabled={saving || uploading}
-            className="w-full rounded-xl bg-blue-700 py-2.5 text-sm font-semibold text-white hover:bg-blue-800"
+            className="sb-btn-primary w-full"
           >
             {saving ? 'Logging Incident...' : 'Submit Incident for Acknowledgment'}
           </button>

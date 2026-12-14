@@ -1,15 +1,19 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { Loader2 } from 'lucide-react';
 import axiosClient from '../../api/axiosClient';
+import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import FairDeductionMeter from '../../components/inspection/FairDeductionMeter';
 import { PageSkeleton } from '../../components/common/SkeletonLoader';
 
 export default function MediatorDeskPage() {
+  const { user } = useAuth();
   const { showToast } = useToast();
   const [queue, setQueue] = useState([]);
   const [decisions, setDecisions] = useState({});
   const [loading, setLoading] = useState(true);
+  const [busyId, setBusyId] = useState(null);
 
   const load = async () => {
     try {
@@ -21,50 +25,63 @@ export default function MediatorDeskPage() {
   };
 
   useEffect(() => {
+    if (!user?.id) return;
     load();
-  }, []);
+  }, [user?.id]);
 
   const handleResolve = async (disputeId) => {
     const d = decisions[disputeId] || {};
-    await axiosClient.patch(`/disputes/${disputeId}/resolve`, {
-      finalApprovedDeduction: Number(d.amount || 0),
-      mediatorDecisionNote:
-        d.note || 'Resolved fairly based on Move-In/Out sealed evidence & item age.',
-    });
-    showToast('Binding settlement published & roommate refunds updated', 'success');
-    load();
+    setBusyId(disputeId);
+    try {
+      await axiosClient.patch(`/disputes/${disputeId}/resolve`, {
+        finalApprovedDeduction: Number(d.amount || 0),
+        mediatorDecisionNote:
+          d.note || 'Resolved fairly based on Move-In/Out sealed evidence & item age.',
+      });
+      showToast('Binding settlement published & roommate refunds updated', 'success');
+      await load();
+    } catch (err) {
+      showToast(err.response?.data?.message || 'Resolution failed', 'error');
+    } finally {
+      setBusyId(null);
+    }
   };
 
   if (loading) return <PageSkeleton />;
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-8 space-y-5">
-      <h1 className="text-2xl font-bold text-[#0F172A]">Saboot Mediator Desk (Free MVP)</h1>
+    <div className="space-y-6">
+      <div>
+        <h1 className="font-display text-2xl font-extrabold text-[#111827]">
+          Saboot Mediator Desk
+        </h1>
+        <p className="mt-1 text-sm text-gray-600">
+          Review escalated deposit deduction disputes using sealed Move-In/Move-Out evidence and
+          age-aware fair claim indicators.
+        </p>
+      </div>
 
       {queue.length === 0 ? (
-        <div className="rounded-2xl border border-slate-200/80 bg-white p-8 text-center text-sm text-slate-500 shadow-sm">
+        <div className="sb-card p-8 text-center text-sm text-gray-500">
           No escalated disputes in queue.
         </div>
       ) : (
         <div className="space-y-4">
           {queue.map((d) => (
-            <div
-              key={d._id}
-              className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm space-y-3 text-xs"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
+            <div key={d._id} className="sb-card p-6 space-y-4 text-sm">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <p className="text-sm font-bold text-slate-900">
+                  <p className="text-base font-bold text-gray-900">
                     {d.tenancyId?.buildingId?.buildingName} — {d.tenancyId?.unitId?.unitNumber}
                   </p>
-                  <p className="text-slate-600">
+                  <p className="text-gray-600">
                     Deposit: ₹{d.tenancyId?.unitId?.securityDepositAmount} • Cleaning Cap: ₹
                     {d.preAgreedCleaningCharge}
                   </p>
                 </div>
                 <Link
                   to={`/tenancies/${d.tenancyId?._id}/disputes`}
-                  className="rounded-lg border border-slate-300 px-3 py-1.5 font-semibold text-slate-800 hover:bg-slate-50"
+                  className="sb-btn-secondary"
                 >
                   Inspect Before/After Photos
                 </Link>
@@ -78,7 +95,7 @@ export default function MediatorDeskPage() {
                 />
               ))}
 
-              <div className="grid gap-2 pt-2 sm:grid-cols-3">
+              <div className="grid gap-3 pt-2 sm:grid-cols-3">
                 <input
                   type="number"
                   min={0}
@@ -89,7 +106,7 @@ export default function MediatorDeskPage() {
                       [d._id]: { ...decisions[d._id], amount: e.target.value },
                     })
                   }
-                  className="rounded-lg border border-slate-300 px-3 py-2"
+                  className="sb-input"
                 />
                 <input
                   type="text"
@@ -100,13 +117,16 @@ export default function MediatorDeskPage() {
                       [d._id]: { ...decisions[d._id], note: e.target.value },
                     })
                   }
-                  className="rounded-lg border border-slate-300 px-3 py-2 sm:col-span-2"
+                  className="sb-input sm:col-span-2"
                 />
                 <button
+                  type="button"
+                  disabled={busyId === d._id}
                   onClick={() => handleResolve(d._id)}
-                  className="rounded-xl bg-purple-700 py-2 font-semibold text-white hover:bg-purple-800 sm:col-span-3"
+                  className="inline-flex items-center justify-center gap-2 rounded-lg bg-purple-700 py-2.5 text-sm font-semibold text-white hover:bg-purple-800 disabled:opacity-60 sm:col-span-3"
                 >
-                  Publish Binding Settlement &amp; Compute Roommate Split
+                  {busyId === d._id && <Loader2 className="h-4 w-4 animate-spin" />}
+                  <span>Publish Binding Settlement &amp; Compute Roommate Split</span>
                 </button>
               </div>
             </div>

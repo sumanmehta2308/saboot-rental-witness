@@ -7,14 +7,19 @@ import {
   initiateMoveOut,
   joinUnitWithInvite,
   listUnitInvites,
+  removeRoommate,
+  replaceRoommate,
   revokeInvite,
+  updateLeaseDetails,
 } from '../controllers/tenancy.controller.js';
 import {
   confirmDepositProof,
   submitDepositProof,
 } from '../controllers/deposit.controller.js';
 import {
+  downloadSettlementReceipt,
   initiateRoommateRefund,
+  resendRoommateRefundOtp,
   verifyRoommateRefundOtp,
 } from '../controllers/refund.controller.js';
 import { requireAuth } from '../middlewares/auth.middleware.js';
@@ -44,7 +49,7 @@ const confirmDepositSchema = z.object({
 });
 
 const moveOutSchema = z.object({
-  plannedMoveOutDate: z.string().min(4),
+  plannedMoveOutDate: z.string().optional(),
 });
 
 const refundInitiateSchema = z.object({
@@ -58,17 +63,34 @@ const refundVerifySchema = z.object({
   otp: z.string().regex(/^\d{6}$/, 'OTP must be 6 digits'),
 });
 
-router.use(requireAuth);
+const refundResendSchema = z.object({
+  tenantUserId: z.string().optional(),
+});
 
-router.post('/units/:id/invite', createUnitInvite);
-router.get('/units/:id/invites', listUnitInvites);
-router.delete('/invites/:inviteId', revokeInvite);
-router.post('/tenancies/join', validateBody(joinSchema), joinUnitWithInvite);
-router.get('/tenancies', getMyTenancies);
-router.get('/tenancies/:id', requireTenancyRole('ANY'), getTenancyWorkspace);
+const leaseUpdateSchema = z.object({
+  monthlyRent: z.number().min(0).nullable().optional(),
+  leaseStartDate: z.string().nullable().optional(),
+  leaseEndDate: z.string().nullable().optional(),
+  noticePeriodDays: z.number().int().min(0).max(180).optional(),
+  agreementUrl: z.string().url().nullable().optional(),
+  agreementPublicId: z.string().nullable().optional(),
+});
+
+const replaceRoommateSchema = z.object({
+  outgoingUserId: z.string().min(1),
+  incomingEmail: z.string().email(),
+});
+
+router.post('/units/:id/invite', requireAuth, createUnitInvite);
+router.get('/units/:id/invites', requireAuth, listUnitInvites);
+router.delete('/invites/:inviteId', requireAuth, revokeInvite);
+router.post('/tenancies/join', requireAuth, validateBody(joinSchema), joinUnitWithInvite);
+router.get('/tenancies', requireAuth, getMyTenancies);
+router.get('/tenancies/:id', requireAuth, requireTenancyRole('ANY'), getTenancyWorkspace);
 
 router.post(
   '/tenancies/:id/move-out/initiate',
+  requireAuth,
   requireTenancyRole('ANY'),
   validateBody(moveOutSchema),
   initiateMoveOut
@@ -76,6 +98,7 @@ router.post(
 
 router.post(
   '/tenancies/:id/deposit-proof',
+  requireAuth,
   requireTenancyRole('TENANT'),
   idemp,
   validateBody(depositProofSchema),
@@ -84,6 +107,7 @@ router.post(
 
 router.post(
   '/tenancies/:id/deposit-proof/confirm',
+  requireAuth,
   requireTenancyRole('OWNER'),
   idemp,
   validateBody(confirmDepositSchema),
@@ -92,6 +116,7 @@ router.post(
 
 router.post(
   '/tenancies/:id/refund/initiate',
+  requireAuth,
   requireTenancyRole('OWNER'),
   idemp,
   validateBody(refundInitiateSchema),
@@ -100,10 +125,49 @@ router.post(
 
 router.post(
   '/tenancies/:id/refund/verify-otp',
+  requireAuth,
   requireTenancyRole('TENANT'),
   idemp,
   validateBody(refundVerifySchema),
   verifyRoommateRefundOtp
+);
+
+router.post(
+  '/tenancies/:id/refund/resend-otp',
+  requireAuth,
+  requireTenancyRole('ANY'),
+  validateBody(refundResendSchema),
+  resendRoommateRefundOtp
+);
+
+router.get(
+  '/tenancies/:id/settlement-receipt',
+  requireAuth,
+  requireTenancyRole('ANY'),
+  downloadSettlementReceipt
+);
+
+router.patch(
+  '/tenancies/:id/lease',
+  requireAuth,
+  requireTenancyRole('OWNER'),
+  validateBody(leaseUpdateSchema),
+  updateLeaseDetails
+);
+
+router.delete(
+  '/tenancies/:id/roommates/:tenantUserId',
+  requireAuth,
+  requireTenancyRole('ANY'),
+  removeRoommate
+);
+
+router.post(
+  '/tenancies/:id/roommates/replace',
+  requireAuth,
+  requireTenancyRole('OWNER'),
+  validateBody(replaceRoommateSchema),
+  replaceRoommate
 );
 
 export default router;

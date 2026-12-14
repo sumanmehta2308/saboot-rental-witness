@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 720" fill="none">
+  <!-- Background Wall & Ceiling (slightly warmer ambient shift) -->
+  <rect width="1200" height="720" fill="#F8FAFC"/>
+  <rect width="1200" height="500" fill="#EFECE6"/>
+  <line x1="0" y1="70" x2="1200" y2="70" stroke="#DDD6CC" stroke-width="2"/>
+  <polygon points="0,0 130,70 130,500 0,600" fill="#E2DDD5"/>
+  <polygon points="0,600 130,500 1200,500 1200,720 0,720" fill="#DFCBB5"/>
+  <line x1="130" y1="500" x2="1200" y2="500" stroke="#C8BEB2" stroke-width="3"/>
+  <line x1="0" y1="600" x2="130" y2="500" stroke="#C8BEB2" stroke-width="3"/>
+  <line x1="180" y1="540" x2="1200" y2="540" stroke="#CEB69E" stroke-width="2"/>
+  <line x1="90" y1="595" x2="1200" y2="595" stroke="#CEB69E" stroke-width="2"/>
+  <line x1="0" y1="655" x2="1200" y2="655" stroke="#CEB69E" stroke-width="2"/>
+
+  <!-- Split AC Unit + Documented Seepage Patch near AC pipe -->
+  <path d="M740 175 C730 220 770 255 815 245 C855 236 865 200 842 178 Z" fill="#C7B299" opacity="0.55"/>
+  <path d="M755 186 C752 215 782 238 812 228 C836 220 842 198 825 184 Z" fill="#A89078" opacity="0.45"/>
+  <rect x="760" y="108" width="290" height="72" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="3"/>
+  <line x1="782" y1="158" x2="1028" y2="158" stroke="#94A3B8" stroke-width="3"/>
+  <circle cx="1018" cy="132" r="4" fill="#F59E0B"/>
+  <rect x="784" y="124" width="60" height="12" rx="4" fill="#E2E8F0"/>
+
+  <!-- Large Window -->
+  <rect x="195" y="120" width="280" height="250" rx="8" fill="#DBEAFE" stroke="#FFFFFF" stroke-width="10"/>
+  <rect x="195" y="120" width="280" height="250" rx="8" stroke="#CBD5E1" stroke-width="3"/>
+  <line x1="335" y1="120" x2="335" y2="370" stroke="#FFFFFF" stroke-width="8"/>
+  <line x1="195" y1="245" x2="475" y2="245" stroke="#FFFFFF" stroke-width="8"/>
+  <polygon points="195,370 475,370 590,560 150,560" fill="#FEF9C3" opacity="0.22"/>
+
+  <!-- Framed Artwork (Slightly Tilted after stay) -->
+  <g transform="rotate(-2.5 610 240)">
+    <rect x="530" y="145" width="160" height="190" rx="6" fill="#FFFFFF" stroke="#94A3B8" stroke-width="4"/>
+    <rect x="548" y="163" width="124" height="154" fill="#CCFBF1"/>
+    <circle cx="610" cy="218" r="28" fill="#0F766E" opacity="0.85"/>
+    <path d="M560 292 L600 245 L635 280 L655 258 L672 292 Z" fill="#134E4A" opacity="0.75"/>
+  </g>
+
+  <!-- Minor Furniture Scuff Mark on Wall above Sofa -->
+  <path d="M635 375 L702 369" stroke="#9CA3AF" stroke-width="5" stroke-linecap="round" opacity="0.7"/>
+  <path d="M645 384 L688 380" stroke="#9CA3AF" stroke-width="3" stroke-linecap="round" opacity="0.55"/>
+
+  <!-- Sofa -->
+  <rect x="440" y="395" width="460" height="110" rx="18" fill="#0F766E"/>
+  <rect x="422" y="425" width="44" height="90" rx="12" fill="#115E59"/>
+  <rect x="874" y="425" width="44" height="90" rx="12" fill="#115E59"/>
+  <rect x="466" y="458" width="200" height="52" rx="10" fill="#14B8A6"/>
+  <rect x="674" y="458" width="200" height="52" rx="10" fill="#14B8A6"/>
+  <rect x="448" y="512" width="12" height="24" rx="3" fill="#475569"/>
+  <rect x="880" y="512" width="12" height="24" rx="3" fill="#475569"/>
+  <!-- Shifted Cushion -->
+  <g transform="rotate(8 514 439)">
+    <rect x="485" y="416" width="58" height="46" rx="8" fill="#FEF3C7"/>
+  </g>
+  <rect x="786" y="418" width="58" height="46" rx="8" fill="#FEF3C7"/>
+
+  <!-- Potted Plant -->
+  <rect x="970" y="450" width="66" height="68" rx="10" fill="#D97706"/>
+  <ellipse cx="1003" cy="450" rx="33" ry="8" fill="#B45309"/>
+  <path d="M1003 445 C985 390 950 385 955 350 C985 360 998 400 1003 445 Z" fill="#15803D"/>
+  <path d="M1003 445 C1022 385 1060 380 1052 342 C1022 355 1008 400 1003 445 Z" fill="#16A34A"/>
+  <path d="M1003 445 C998 370 1002 340 1003 318 C1014 345 1012 390 1003 445 Z" fill="#22C55E"/>
+
+  <!-- Coffee Table + Minor Scratch -->
+  <rect x="532" y="572" width="290" height="18" rx="6" fill="#78350F"/>
+  <rect x="558" y="590" width="12" height="55" rx="3" fill="#451A03"/>
+  <rect x="784" y="590" width="12" height="55" rx="3" fill="#451A03"/>
+  <!-- Small callout dot near seepage (subtle) -->
+  <circle cx="786" cy="212" r="18" stroke="#D97706" stroke-width="3" stroke-dasharray="6 4"/>
+</svg>

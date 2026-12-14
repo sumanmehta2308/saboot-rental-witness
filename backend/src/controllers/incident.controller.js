@@ -1,6 +1,7 @@
 import { IncidentLog } from '../models/IncidentLog.model.js';
 import { AppError, asyncHandler } from '../middlewares/error.middleware.js';
 import { emitTenancyEvent } from '../sockets/socketManager.js';
+import { notifyUsers } from '../services/notification.service.js';
 
 export const createIncident = asyncHandler(async (req, res) => {
   const tenancy = req.tenancy;
@@ -22,6 +23,16 @@ export const createIncident = asyncHandler(async (req, res) => {
     description: description || '',
     mediaUrls: mediaUrls || [],
     acknowledgmentStatus: 'PENDING',
+  });
+
+  const isReporterOwner = String(tenancy.ownerId) === String(req.user.id);
+  const recipients = isReporterOwner ? tenancy.tenants.map((t) => t.userId) : [tenancy.ownerId];
+  await notifyUsers(recipients, {
+    tenancyId: tenancy._id,
+    type: 'INCIDENT_LOGGED',
+    title: 'New Mid-Stay Incident Logged',
+    message: `"${title}" logged for review and acknowledgment.`,
+    link: `/tenancies/${tenancy._id}`,
   });
 
   emitTenancyEvent(tenancy._id, 'incident:logged', {
@@ -62,6 +73,14 @@ export const acknowledgeIncident = asyncHandler(async (req, res) => {
   incident.acknowledgedBy = req.user.id;
   incident.acknowledgedAt = new Date();
   await incident.save();
+
+  await notifyUsers([incident.reportedBy], {
+    tenancyId: req.tenancy._id,
+    type: 'INCIDENT_ACKED',
+    title: `Mid-Stay Incident ${decision}`,
+    message: `Your reported incident "${incident.title}" was marked as ${decision}.`,
+    link: `/tenancies/${req.tenancy._id}`,
+  });
 
   emitTenancyEvent(req.tenancy._id, 'incident:updated', {
     tenancyId: req.tenancy._id,

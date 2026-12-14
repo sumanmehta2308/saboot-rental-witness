@@ -11,18 +11,26 @@ const PORT = Number(process.env.PORT || 5000);
 async function start() {
   await connectDB();
 
-  try {
-    await ensureDemoSeeded();
-  } catch (err) {
-    console.warn('[Saboot API] Auto-seed skipped:', err.message);
-  }
-
   const app = createApp();
   const httpServer = http.createServer(app);
   await initSocketServer(httpServer);
 
+  httpServer.on('error', (err) => {
+    if (err.code === 'EADDRINUSE') {
+      console.error(
+        `[Saboot API] Port ${PORT} is already in use. Stop the existing process or set a different PORT in .env.`
+      );
+      process.exit(1);
+    }
+    console.error('[Saboot API] HTTP server error:', err.message);
+  });
+
   httpServer.listen(PORT, () => {
     console.log(`[Saboot API] Listening on port ${PORT}`);
+    // Run idempotent demo seed asynchronously so port binding is instant on Render cold start
+    ensureDemoSeeded().catch((err) => {
+      console.warn('[Saboot API] Background auto-seed skipped:', err.message);
+    });
   });
 
   const shutdown = async () => {

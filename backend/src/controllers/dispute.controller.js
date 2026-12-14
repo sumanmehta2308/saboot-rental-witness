@@ -9,6 +9,7 @@ import {
 } from '../services/deduction.service.js';
 import { AppError, asyncHandler } from '../middlewares/error.middleware.js';
 import { emitTenancyEvent } from '../sockets/socketManager.js';
+import { notifyUsers } from '../services/notification.service.js';
 
 async function applyRefundSplitsToTenancy(tenancy, unit, finalApprovedDeduction) {
   const splits = calculateProportionalRefundSplit({
@@ -62,6 +63,7 @@ export const submitDeductionClaims = asyncHandler(async (req, res) => {
       linkedItemId: claim.linkedItemId,
       itemName: mOut?.itemName || mIn?.itemName || claim.itemName || 'Unit Item',
       reason: claim.reason,
+      evidencePhotoUrl: claim.evidencePhotoUrl || null,
       claimedAmount: Number(claim.claimedAmount),
       fairnessRating,
       tenantStatus: 'PENDING',
@@ -77,6 +79,17 @@ export const submitDeductionClaims = asyncHandler(async (req, res) => {
       status: 'NEGOTIATING',
     },
     { upsert: true, new: true }
+  );
+
+  await notifyUsers(
+    tenancy.tenants.map((t) => t.userId),
+    {
+      tenancyId: tenancy._id,
+      type: 'DISPUTE_CLAIMED',
+      title: 'Damage Deduction Claims Submitted',
+      message: 'Owner submitted deduction claims for your review.',
+      link: `/tenancies/${tenancy._id}/disputes`,
+    }
   );
 
   emitTenancyEvent(tenancy._id, 'dispute:claims_submitted', {
@@ -149,6 +162,14 @@ export const escalateToMediation = asyncHandler(async (req, res) => {
   tenancy.status = 'DISPUTE_OPEN';
   await tenancy.save();
 
+  await notifyUsers([tenancy.ownerId, ...tenancy.tenants.map((t) => t.userId)], {
+    tenancyId: tenancy._id,
+    type: 'DISPUTE_ESCALATED',
+    title: 'Dispute Escalated to Mediator',
+    message: 'Case escalated to Free Saboot Mediator Desk for binding review.',
+    link: `/tenancies/${tenancy._id}/disputes`,
+  });
+
   emitTenancyEvent(tenancy._id, 'dispute:escalated', {
     tenancyId: tenancy._id,
     disputeId: dispute._id,
@@ -197,6 +218,14 @@ export const resolveMediation = asyncHandler(async (req, res) => {
   await dispute.save();
 
   const splits = await applyRefundSplitsToTenancy(tenancy, unit, cappedDeduction);
+
+  await notifyUsers([tenancy.ownerId, ...tenancy.tenants.map((t) => t.userId)], {
+    tenancyId: tenancy._id,
+    type: 'DISPUTE_RESOLVED',
+    title: 'Mediator Settlement Published ✓',
+    message: `Binding deduction finalized at ₹${cappedDeduction}.`,
+    link: `/tenancies/${tenancy._id}`,
+  });
 
   emitTenancyEvent(tenancy._id, 'dispute:resolved', {
     tenancyId: tenancy._id,

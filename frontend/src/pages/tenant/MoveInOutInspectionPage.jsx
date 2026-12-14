@@ -161,17 +161,17 @@ export default function MoveInOutInspectionPage() {
   const willApproveAll = rooms.every((r) => roomDecisions[r]?.isApproved !== false);
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-8 space-y-6">
+    <div className="max-w-4xl space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="text-2xl font-bold text-[#0F172A]">
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="font-display text-2xl font-extrabold text-[#111827]">
               {inspection.type === 'MOVE_IN' ? 'Move-In' : 'Move-Out'} Inspection
             </h1>
             <StatusBadge status={inspection.status} />
           </div>
           {tenancyContext && (
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1.5 text-sm text-gray-600">
               {tenancyContext.buildingName} — {tenancyContext.unitNumber} •{' '}
               <strong>
                 {itemsWithPhotos} of {totalItems} items have photos
@@ -180,7 +180,7 @@ export default function MoveInOutInspectionPage() {
           )}
           <Link
             to={`/tenancies/${inspection.tenancyId}`}
-            className="mt-1 inline-block text-xs font-semibold text-blue-700 hover:underline"
+            className="mt-1.5 inline-block text-sm font-semibold text-[#0F766E] hover:underline"
           >
             ← Back to Tenancy Workspace
           </Link>
@@ -195,6 +195,7 @@ export default function MoveInOutInspectionPage() {
             key={item.itemId}
             item={item}
             ghostPhotoUrl={moveInRef[item.itemId]?.media?.[0]?.rawUrl || null}
+            moveInCondition={moveInRef[item.itemId]?.condition || null}
             editable={
               editable &&
               !(inspection.status === 'CHANGES_REQUESTED' && item.ownerReview?.isApproved)
@@ -214,10 +215,10 @@ export default function MoveInOutInspectionPage() {
             type="button"
             disabled={saving || uploading}
             onClick={handleSaveDraft}
-            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white py-3 text-sm font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-60"
+            className="sb-btn-secondary flex-1 py-3"
           >
             {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-            Save Draft Progress
+            <span>Save Draft Progress</span>
           </button>
 
           <button
@@ -233,23 +234,25 @@ export default function MoveInOutInspectionPage() {
                 confirmLabel: 'Submit to Owner',
               })
             }
-            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#1D4ED8] py-3 text-sm font-semibold text-white shadow-sm hover:bg-blue-800 disabled:opacity-60"
+            className="sb-btn-primary flex-1 py-3"
           >
             <Send className="h-4 w-4" />
-            Submit Inspection to Owner
+            <span>Submit Inspection to Owner</span>
           </button>
         </div>
       )}
 
       {isOwner && inspection.status === 'TENANT_SUBMITTED' && (
-        <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm space-y-3">
-          <h2 className="text-base font-bold text-slate-900">Owner Room-by-Room Review</h2>
+        <div className="sb-card p-6 space-y-4">
+          <h2 className="font-display text-lg font-bold text-gray-900">
+            Owner Room-by-Room Review
+          </h2>
           {rooms.map((room) => (
             <div
               key={room}
-              className="flex flex-wrap items-center gap-3 rounded-xl bg-slate-50 p-3 text-xs"
+              className="flex flex-wrap items-center gap-3 rounded-xl border border-gray-200 bg-gray-50 p-3.5 text-sm"
             >
-              <span className="min-w-[120px] font-bold text-slate-800">{room}</span>
+              <span className="min-w-[130px] font-bold text-gray-900">{room}</span>
               <select
                 value={roomDecisions[room]?.isApproved === false ? 'REJECT' : 'APPROVE'}
                 onChange={(e) =>
@@ -261,7 +264,7 @@ export default function MoveInOutInspectionPage() {
                     },
                   })
                 }
-                className="rounded-lg border border-slate-300 px-2.5 py-1.5"
+                className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm"
               >
                 <option value="APPROVE">Approve Room</option>
                 <option value="REJECT">Reject &amp; Request Re-capture</option>
@@ -280,7 +283,7 @@ export default function MoveInOutInspectionPage() {
                       },
                     })
                   }
-                  className="flex-1 rounded-lg border border-slate-300 px-2.5 py-1.5"
+                  className="sb-input flex-1"
                 />
               )}
             </div>
@@ -296,7 +299,7 @@ export default function MoveInOutInspectionPage() {
                   variant: 'primary',
                   title: 'Approve All Rooms & Trigger Immutable Seal?',
                   message:
-                    'Approving all rooms queues the BullMQ worker to hash every original photo, generate an immutable SEALED PDF certificate, and email all parties.',
+                    'Approving all rooms queues the worker to hash every original photo, generate an immutable SEALED PDF certificate, and email all parties.',
                   confirmLabel: 'Approve & Seal Report',
                 });
               } else {
@@ -311,7 +314,7 @@ export default function MoveInOutInspectionPage() {
                 });
               }
             }}
-            className="w-full rounded-xl bg-emerald-700 py-3 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-60"
+            className="w-full rounded-lg bg-emerald-700 py-3 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-60"
           >
             Submit Room Reviews (All Approved Triggers 3-Way Seal)
           </button>

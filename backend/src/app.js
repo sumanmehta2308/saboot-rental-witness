@@ -8,11 +8,22 @@ import { globalErrorHandler, notFoundHandler } from './middlewares/error.middlew
 export function createApp() {
   const app = express();
 
+  const allowedOrigins = [
+    process.env.CLIENT_URL,
+    'http://localhost:5173',
+    'http://127.0.0.1:5173',
+  ].filter(Boolean);
+
   app.set('trust proxy', 1);
   app.use(helmet());
   app.use(
     cors({
-      origin: process.env.CLIENT_URL || 'http://localhost:5173',
+      origin: (origin, cb) => {
+        if (!origin || allowedOrigins.includes(origin)) {
+          return cb(null, true);
+        }
+        return cb(null, false);
+      },
       credentials: true,
     })
   );

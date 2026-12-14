@@ -2,6 +2,44 @@
 @tailwind components;
 @tailwind utilities;
 
-body {
-  font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+@layer base {
+  html {
+    font-size: 14.4px;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body {
+    font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background-color: #F4F5F7;
+    color: #111827;
+    font-size: 13.5px;
+    line-height: 1.5;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: 'Plus Jakarta Sans', Inter, system-ui, sans-serif;
+    letter-spacing: -0.015em;
+  }
+}
+
+@layer components {
+  .sb-card {
+    @apply rounded-xl border border-gray-200 bg-white shadow-[0_1px_2px_rgba(17,24,39,0.04)];
+  }
+
+  .sb-input {
+    @apply w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 placeholder:text-gray-400 transition-colors focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/15;
+  }
+
+  .sb-label {
+    @apply mb-1 block text-sm font-medium text-gray-700;
+  }
+
+  .sb-btn-primary {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#0F766E] px-3.5 py-2 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#115E59] disabled:cursor-not-allowed disabled:opacity-60;
+  }
+
+  .sb-btn-secondary {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-sm font-semibold text-gray-800 transition-colors hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-60;
+  }
 }

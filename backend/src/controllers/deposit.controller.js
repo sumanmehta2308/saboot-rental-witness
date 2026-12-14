@@ -2,6 +2,7 @@ import { Unit } from '../models/Unit.model.js';
 import { Inspection } from '../models/Inspection.model.js';
 import { AppError, asyncHandler } from '../middlewares/error.middleware.js';
 import { emitTenancyEvent } from '../sockets/socketManager.js';
+import { createNotification, notifyUsers } from '../services/notification.service.js';
 
 export async function tryActivateTenancy(tenancy) {
   if (tenancy.status !== 'ACTIVE_ONBOARDING') return false;
@@ -57,6 +58,15 @@ export const submitDepositProof = asyncHandler(async (req, res) => {
   };
 
   await tenancy.save();
+  await createNotification({
+    userId: tenancy.ownerId,
+    tenancyId: tenancy._id,
+    type: 'DEPOSIT_SUBMITTED',
+    title: 'New Deposit Proof Uploaded',
+    message: `A tenant submitted ${mode} deposit proof (UTR: ${utrNumber}) for verification.`,
+    link: `/tenancies/${tenancy._id}`,
+  });
+
   emitTenancyEvent(tenancy._id, 'deposit:submitted', {
     tenancyId: tenancy._id,
     tenantUserId: req.user.id,
@@ -88,6 +98,20 @@ export const confirmDepositProof = asyncHandler(async (req, res) => {
 
   await tenancy.save();
   const activated = await tryActivateTenancy(tenancy);
+
+  await createNotification({
+    userId: tenantUserId,
+    tenancyId: tenancy._id,
+    type: decision === 'VERIFIED' ? 'DEPOSIT_VERIFIED' : 'DEPOSIT_REJECTED',
+    title: decision === 'VERIFIED' ? 'Deposit Proof Verified ✓' : 'Deposit Proof Rejected',
+    message:
+      decision === 'VERIFIED'
+        ? activated
+          ? 'Your deposit share was verified and your tenancy is now Active Stay!'
+          : 'Your deposit share was verified by the property owner.'
+        : `Deposit rejected: ${participant.depositProof.rejectionReason}`,
+    link: `/tenancies/${tenancy._id}`,
+  });
 
   emitTenancyEvent(tenancy._id, 'deposit:verified', {
     tenancyId: tenancy._id,

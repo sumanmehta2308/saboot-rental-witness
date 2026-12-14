@@ -7,6 +7,7 @@ import inspectionRoutes from './inspection.routes.js';
 import incidentRoutes from './incident.routes.js';
 import disputeRoutes from './dispute.routes.js';
 import publicRoutes from './public.routes.js';
+import notificationRoutes from './notification.routes.js';
 
 const router = Router();
 
@@ -19,13 +20,17 @@ router.get('/health', (_req, res) => {
   });
 });
 
+// Mount unauthenticated & prefixed routers before root-mounted routers
+router.use('/public', publicRoutes);
 router.use('/auth', authRoutes);
-router.use('/', adminRoutes);
 router.use('/buildings', buildingRoutes);
-router.use('/', tenancyRoutes);
 router.use('/inspections', inspectionRoutes);
+router.use('/notifications', notificationRoutes);
+
+// Root-mounted multi-resource routers (each route guards itself with requireAuth)
+router.use('/', adminRoutes);
+router.use('/', tenancyRoutes);
 router.use('/', incidentRoutes);
 router.use('/', disputeRoutes);
-router.use('/public', publicRoutes);
 
 export default router;

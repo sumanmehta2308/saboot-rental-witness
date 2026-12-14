@@ -17,7 +17,7 @@ function buildChronologicalEvents({ tenancy, inspections = [], incidents = [], d
       id: 'tenancy-created',
       at: tenancy.createdAt,
       icon: UserPlus,
-      tone: 'bg-blue-100 text-blue-700',
+      tone: 'bg-sky-100 text-sky-800',
       title: 'Tenancy Onboarding Started',
       detail: `${tenancy.tenants?.length || 1} roommate(s) joined ${tenancy.unitId?.unitNumber || 'unit'}`,
     });
@@ -30,7 +30,7 @@ function buildChronologicalEvents({ tenancy, inspections = [], incidents = [], d
         id: `dep-ver-${p.userId?._id || name}`,
         at: p.depositProof.verifiedAt,
         icon: IndianRupee,
-        tone: 'bg-emerald-100 text-emerald-700',
+        tone: 'bg-emerald-100 text-emerald-800',
         title: `Deposit Share Verified (${name})`,
         detail: `₹${p.depositShareAmount} via ${p.depositProof.mode} • UTR ${p.depositProof.utrNumber}`,
       });
@@ -40,7 +40,7 @@ function buildChronologicalEvents({ tenancy, inspections = [], incidents = [], d
         id: `ref-ver-${p.userId?._id || name}`,
         at: p.refundRecord.verifiedAt,
         icon: KeyRound,
-        tone: 'bg-emerald-100 text-emerald-700',
+        tone: 'bg-emerald-100 text-emerald-800',
         title: `Email-OTP Refund Closed (${name})`,
         detail: `₹${p.refundRecord.refundableAmount} confirmed • UTR ${p.refundRecord.utrNumber}`,
       });
@@ -53,7 +53,7 @@ function buildChronologicalEvents({ tenancy, inspections = [], incidents = [], d
         id: `insp-seal-${insp._id}`,
         at: insp.cryptographicProof.sealedAt,
         icon: FileCheck2,
-        tone: 'bg-emerald-100 text-emerald-700',
+        tone: 'bg-emerald-100 text-emerald-800',
         title: `${insp.type === 'MOVE_IN' ? 'Move-In' : 'Move-Out'} Inspection Sealed`,
         detail: `SHA-256 Master Hash: ${insp.cryptographicProof.masterSealHash?.slice(0, 14)}...`,
       });
@@ -102,32 +102,32 @@ export default function ActivityTimeline({ tenancy, inspections, incidents, disp
   const events = buildChronologicalEvents({ tenancy, inspections, incidents, dispute });
 
   return (
-    <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
+    <div className="sb-card p-6">
       <div className="flex items-center gap-2">
-        <Clock className="h-4 w-4 text-slate-700" />
-        <h2 className="text-base font-bold text-slate-900">Chronological Audit Timeline</h2>
+        <Clock className="h-5 w-5 text-[#0F766E]" />
+        <h2 className="text-lg font-bold text-gray-900">Chronological Audit Timeline</h2>
       </div>
 
       {events.length === 0 ? (
-        <p className="mt-3 text-xs text-slate-500">No recorded audit events yet.</p>
+        <p className="mt-3 text-sm text-gray-500">No recorded audit events yet.</p>
       ) : (
-        <ol className="mt-4 space-y-4 border-l-2 border-slate-200 pl-4">
+        <ol className="mt-5 space-y-5 border-l-2 border-gray-200 pl-5">
           {events.map((ev) => {
             const Icon = ev.icon;
             return (
               <li key={ev.id} className="relative">
                 <span
-                  className={`absolute -left-[25px] flex h-5 w-5 items-center justify-center rounded-full ring-4 ring-white ${ev.tone}`}
+                  className={`absolute -left-[31px] flex h-6 w-6 items-center justify-center rounded-full ring-4 ring-white ${ev.tone}`}
                 >
-                  <Icon className="h-3 w-3" />
+                  <Icon className="h-3.5 w-3.5" />
                 </span>
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <p className="text-xs font-bold text-slate-900">{ev.title}</p>
-                  <time className="text-[11px] text-slate-400">
+                  <p className="text-sm font-bold text-gray-900">{ev.title}</p>
+                  <time className="text-xs text-gray-500">
                     {new Date(ev.at).toLocaleString()}
                   </time>
                 </div>
-                <p className="mt-0.5 text-xs text-slate-600">{ev.detail}</p>
+                <p className="mt-1 text-sm text-gray-600">{ev.detail}</p>
               </li>
             );
           })}

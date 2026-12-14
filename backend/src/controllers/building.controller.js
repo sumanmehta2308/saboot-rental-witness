@@ -112,6 +112,62 @@ export const deleteBuilding = asyncHandler(async (req, res) => {
   res.json({ success: true, message: `Building "${building.buildingName}" deleted` });
 });
 
+async function loadBuildingPortfolio(building, ownerId) {
+  const buildingId = building._id;
+  const now = new Date();
+  const [units, activeTenancies, activeInvites] = await Promise.all([
+    Unit.find({ buildingId, ownerId })
+      .read('secondaryPreferred')
+      .sort({ unitNumber: 1 })
+      .lean(),
+    Tenancy.find({
+      buildingId,
+      ownerId,
+      status: { $ne: 'SETTLED_CLOSED' },
+    })
+      .select('unitId status tenants')
+      .lean(),
+    Invite.find({
+      buildingId,
+      ownerId,
+      isActive: true,
+    })
+      .sort({ createdAt: -1 })
+      .lean(),
+  ]);
+
+  const tenancyByUnit = new Map(activeTenancies.map((t) => [String(t.unitId), String(t._id)]));
+  const tenantCountByUnit = new Map(
+    activeTenancies.map((t) => [String(t.unitId), t.tenants?.length || 0])
+  );
+  const invitesByUnit = new Map();
+  for (const inv of activeInvites) {
+    const uid = String(inv.unitId);
+    if (!invitesByUnit.has(uid)) invitesByUnit.set(uid, []);
+    invitesByUnit.get(uid).push({
+      ...inv,
+      isExpired: new Date(inv.expiresAt) <= now,
+    });
+  }
+
+  const enrichedUnits = units.map((u) => ({
+    ...u,
+    activeTenancyId: tenancyByUnit.get(String(u._id)) || null,
+    occupiedTenantCount: tenantCountByUnit.get(String(u._id)) || 0,
+    activeInvites: invitesByUnit.get(String(u._id)) || [],
+  }));
+
+  const summary = {
+    totalUnits: units.length,
+    occupied: units.filter((u) => u.occupancyStatus === 'OCCUPIED').length,
+    moveoutInProgress: units.filter((u) => u.occupancyStatus === 'MOVEOUT_IN_PROGRESS').length,
+    onboarding: units.filter((u) => u.occupancyStatus === 'ONBOARDING').length,
+    vacant: units.filter((u) => u.occupancyStatus === 'VACANT').length,
+  };
+
+  return { building, summary, units: enrichedUnits };
+}
+
 export const listMyBuildings = asyncHandler(async (req, res) => {
   const page = Math.max(1, Number(req.query.page || 1));
   const limit = Math.min(50, Math.max(1, Number(req.query.limit || 20)));
@@ -127,10 +183,19 @@ export const listMyBuildings = asyncHandler(async (req, res) => {
     Building.countDocuments(filter).read('secondaryPreferred'),
   ]);
 
+  let firstPortfolio = null;
+  if (req.query.includeFirstPortfolio === 'true' && buildings.length > 0) {
+    const requestedId = req.query.buildingId;
+    const targetBuilding =
+      (requestedId && buildings.find((b) => String(b._id) === String(requestedId))) || buildings[0];
+    firstPortfolio = await loadBuildingPortfolio(targetBuilding, req.user.id);
+  }
+
   res.json({
     success: true,
     buildings,
     items: buildings,
+    firstPortfolio,
     pagination: {
       page,
       limit,
@@ -317,54 +382,10 @@ export const getBuildingPortfolio = asyncHandler(async (req, res) => {
     .lean();
   if (!building) throw new AppError('Building not found', 404, 'BUILDING_NOT_FOUND');
 
-  const [units, activeTenancies, activeInvites] = await Promise.all([
-    Unit.find({ buildingId, ownerId: req.user.id })
-      .read('secondaryPreferred')
-      .sort({ unitNumber: 1 })
-      .lean(),
-    Tenancy.find({
-      buildingId,
-      ownerId: req.user.id,
-      status: { $ne: 'SETTLED_CLOSED' },
-    })
-      .select('unitId status')
-      .lean(),
-    Invite.find({
-      buildingId,
-      ownerId: req.user.id,
-      isActive: true,
-      expiresAt: { $gt: new Date() },
-    })
-      .sort({ createdAt: -1 })
-      .lean(),
-  ]);
-
-  const tenancyByUnit = new Map(activeTenancies.map((t) => [String(t.unitId), String(t._id)]));
-  const invitesByUnit = new Map();
-  for (const inv of activeInvites) {
-    const uid = String(inv.unitId);
-    if (!invitesByUnit.has(uid)) invitesByUnit.set(uid, []);
-    invitesByUnit.get(uid).push(inv);
-  }
-
-  const enrichedUnits = units.map((u) => ({
-    ...u,
-    activeTenancyId: tenancyByUnit.get(String(u._id)) || null,
-    activeInvites: invitesByUnit.get(String(u._id)) || [],
-  }));
-
-  const summary = {
-    totalUnits: units.length,
-    occupied: units.filter((u) => u.occupancyStatus === 'OCCUPIED').length,
-    moveoutInProgress: units.filter((u) => u.occupancyStatus === 'MOVEOUT_IN_PROGRESS').length,
-    onboarding: units.filter((u) => u.occupancyStatus === 'ONBOARDING').length,
-    vacant: units.filter((u) => u.occupancyStatus === 'VACANT').length,
-  };
+  const portfolio = await loadBuildingPortfolio(building, req.user.id);
 
   res.json({
     success: true,
-    building,
-    summary,
-    units: enrichedUnits,
+    ...portfolio,
   });
 });

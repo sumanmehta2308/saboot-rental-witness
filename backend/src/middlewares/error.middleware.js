@@ -28,7 +28,14 @@ export function globalErrorHandler(err, req, res, _next) {
     statusCode = 409;
     code = 'DUPLICATE_KEY';
     const fields = Object.keys(err.keyPattern || {});
-    message = `Duplicate value for ${fields.join(', ') || 'unique field'}`;
+    if (fields.includes('buildingName')) {
+      message =
+        'A building with this name and address already exists in your portfolio. Select it from the dropdown to add units or templates.';
+    } else if (fields.includes('unitNumber')) {
+      message = 'A flat/unit with this number already exists in the selected building.';
+    } else {
+      message = `Duplicate value for ${fields.join(', ') || 'unique field'}`;
+    }
   } else if (err.name === 'ValidationError') {
     statusCode = 400;
     code = 'VALIDATION_ERROR';

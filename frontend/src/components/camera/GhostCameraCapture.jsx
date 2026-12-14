@@ -64,18 +64,18 @@ export default function GhostCameraCapture({ ghostPhotoUrl = null, onCaptureFile
   };
 
   return (
-    <div className="space-y-2">
-      <div className="flex flex-wrap items-center gap-2">
+    <div className="space-y-2.5">
+      <div className="flex flex-wrap items-center gap-2.5">
         <button
           type="button"
           onClick={startCamera}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
+          className="inline-flex items-center gap-2 rounded-lg bg-[#111827] px-3.5 py-2 text-sm font-semibold text-white hover:bg-gray-800"
         >
           <Camera className="h-4 w-4" />
           {ghostPhotoUrl ? 'Open Ghost Camera (30% Overlay)' : 'Open Live Camera'}
         </button>
 
-        <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+        <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-sm font-semibold text-gray-800 hover:bg-gray-50">
           <Upload className="h-4 w-4" />
           Capture / Choose Photo
           <input
@@ -88,7 +88,7 @@ export default function GhostCameraCapture({ ghostPhotoUrl = null, onCaptureFile
         </label>
       </div>
 
-      {cameraError && <p className="text-xs text-amber-700">{cameraError}</p>}
+      {cameraError && <p className="text-sm text-amber-800">{cameraError}</p>}
 
       {cameraOpen && (
         <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-black/95 p-4">
@@ -118,7 +118,7 @@ export default function GhostCameraCapture({ ghostPhotoUrl = null, onCaptureFile
             </button>
 
             {ghostPhotoUrl && (
-              <div className="absolute left-3 top-3 flex items-center gap-2 rounded-full bg-black/70 px-3 py-1 text-xs text-white">
+              <div className="absolute left-3 top-3 flex items-center gap-2 rounded-full bg-black/75 px-3 py-1.5 text-xs text-white">
                 <Eye className="h-3.5 w-3.5" />
                 <span>Ghost {Math.round(ghostOpacity * 100)}%</span>
                 <input
@@ -137,7 +137,7 @@ export default function GhostCameraCapture({ ghostPhotoUrl = null, onCaptureFile
           <button
             type="button"
             onClick={snapPhoto}
-            className="mt-4 rounded-full bg-blue-600 px-8 py-3 font-semibold text-white shadow-lg hover:bg-blue-700"
+            className="mt-4 rounded-full bg-[#0F766E] px-8 py-3 text-sm font-semibold text-white shadow-lg hover:bg-[#115E59]"
           >
             Capture Matching Frame
           </button>

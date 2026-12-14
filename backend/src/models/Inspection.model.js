@@ -86,17 +86,16 @@ inspectionSchema.post('init', function trackPersistedStatus(doc) {
   doc.$locals.persistedStatus = doc.status;
 });
 
-inspectionSchema.pre('save', function enforceSaveImmutability(next) {
+inspectionSchema.pre('save', async function enforceSaveImmutability() {
   if (!this.isNew && this.$locals.persistedStatus === 'SEALED') {
-    return next(new Error('IMMUTABLE_SEALED_INSPECTION: Sealed inspections cannot be modified'));
+    throw new Error('IMMUTABLE_SEALED_INSPECTION: Sealed inspections cannot be modified');
   }
   if (!this.isNew && this.$locals.persistedStatus) {
     const prev = this.$locals.persistedStatus;
     if (prev !== this.status && !canTransitionInspectionStatus(prev, this.status)) {
-      return next(new Error(`INVALID_INSPECTION_TRANSITION: ${prev} -> ${this.status}`));
+      throw new Error(`INVALID_INSPECTION_TRANSITION: ${prev} -> ${this.status}`);
     }
   }
-  return next();
 });
 
 async function blockSealedMutation() {

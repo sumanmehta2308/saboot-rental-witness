@@ -18,16 +18,26 @@ export const requireAuth = asyncHandler(async (req, _res, next) => {
   }
 
   
-  if (decoded.jti) {
+  if (decoded.jti || decoded.sub) {
     try {
       const redis = getRedisClient();
-      const blacklisted = await redis.get(`bl:access:${decoded.jti}`);
+      const [blacklisted, revokedBeforeRaw] = await Promise.all([
+        decoded.jti ? redis.get(`bl:access:${decoded.jti}`) : Promise.resolve(null),
+        decoded.sub ? redis.get(`session_revoked_before:${decoded.sub}`) : Promise.resolve(null),
+      ]);
       if (blacklisted) {
         throw new AppError('Token has been revoked', 401, 'TOKEN_REVOKED');
       }
+      if (revokedBeforeRaw && decoded.iat && decoded.iat * 1000 < Number(revokedBeforeRaw)) {
+        throw new AppError(
+          'Session signed out across all devices. Please log in again.',
+          401,
+          'SESSION_REVOKED_ALL'
+        );
+      }
     } catch (err) {
       if (err instanceof AppError) throw err;
-      console.warn('[Auth] Redis blacklist check failed open:', err.message);
+      console.warn('[Auth] Redis session check failed open:', err.message);
     }
   }
 

@@ -5,6 +5,7 @@ const claimedDeductionSchema = new mongoose.Schema(
     linkedItemId: { type: String, required: true },
     itemName: { type: String, default: '' },
     reason: { type: String, required: true, trim: true },
+    evidencePhotoUrl: { type: String, default: null },
     claimedAmount: { type: Number, required: true, min: 0 },
     fairnessRating: {
       type: String,

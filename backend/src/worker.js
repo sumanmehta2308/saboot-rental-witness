@@ -24,6 +24,10 @@ async function startWorker() {
     console.error(`[Worker] Failed job ${job?.id}:`, err.message);
   });
 
+  worker.on('error', (err) => {
+    console.error('[Worker] Redis/Worker error:', err.message);
+  });
+
   console.log('[Saboot Worker] Listening for sealing jobs (low-polling Upstash mode)...');
 
   const shutdown = async () => {

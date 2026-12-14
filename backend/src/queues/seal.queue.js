@@ -16,6 +16,9 @@ export function getSealQueue() {
         removeOnFail: 100,
       },
     });
+    sealQueue.on('error', (err) => {
+      console.error('[SealQueue] Error:', err.message);
+    });
   }
   return sealQueue;
 }

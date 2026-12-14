@@ -50,6 +50,16 @@ const tenancySchema = new mongoose.Schema(
       noticeDate: { type: Date, default: null },
       plannedMoveOutDate: { type: Date, default: null },
     },
+    leaseDetails: {
+      monthlyRent: { type: Number, min: 0, default: null },
+      leaseStartDate: { type: Date, default: null },
+      leaseEndDate: { type: Date, default: null },
+      noticePeriodDays: { type: Number, min: 0, max: 180, default: 30 },
+      agreementUrl: { type: String, default: null },
+      agreementPublicId: { type: String, default: null },
+      uploadedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+      uploadedAt: { type: Date, default: null },
+    },
     status: {
       type: String,
       enum: [

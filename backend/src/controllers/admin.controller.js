@@ -1,6 +1,7 @@
 import { User } from '../models/User.model.js';
 import { generatePrivateKycSignedUrl } from '../config/cloudinary.js';
 import { AppError, asyncHandler } from '../middlewares/error.middleware.js';
+import { createNotification } from '../services/notification.service.js';
 
 export const submitOwnerVerification = asyncHandler(async (req, res) => {
   const { documentType, cloudinaryPublicId } = req.body;
@@ -61,6 +62,17 @@ export const reviewOwnerVerification = asyncHandler(async (req, res) => {
   owner.ownerVerification.reviewedBy = req.user.id;
   owner.ownerVerification.reviewedAt = new Date();
   await owner.save();
+
+  await createNotification({
+    userId: owner._id,
+    type: 'KYC_REVIEWED',
+    title: decision === 'VERIFIED' ? 'Owner KYC Verified ✓' : 'Owner KYC Rejected',
+    message:
+      decision === 'VERIFIED'
+        ? 'Your property ownership verification badge is now active.'
+        : `KYC rejected: ${owner.ownerVerification.rejectionReason}`,
+    link: '/owner/kyc',
+  });
 
   res.json({
     success: true,

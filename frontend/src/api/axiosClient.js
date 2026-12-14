@@ -1,10 +1,16 @@
 import axios from 'axios';
-const BASE_URL = import.meta.env.VITE_API_URL || '/api/v1';
-let accessTokenMemory = localStorage.getItem('saboot_access_token') || null;
+
+export const API_BASE_URL = import.meta.env.VITE_API_URL || '/api/v1';
+
+const rawStored = localStorage.getItem('saboot_access_token');
+let accessTokenMemory =
+  rawStored && rawStored !== 'null' && rawStored !== 'undefined' ? rawStored : null;
+let inFlightRequests = 0;
+
 export function setAccessToken(token) {
-  accessTokenMemory = token;
-  if (token) {
-    localStorage.setItem('saboot_access_token', token);
+  accessTokenMemory = token && token !== 'null' && token !== 'undefined' ? token : null;
+  if (accessTokenMemory) {
+    localStorage.setItem('saboot_access_token', accessTokenMemory);
   } else {
     localStorage.removeItem('saboot_access_token');
   }
@@ -21,14 +27,29 @@ function generateIdempotencyKey() {
   return `sb-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
+function emitWakeState(waking) {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('saboot:server-waking', { detail: { waking } }));
+  }
+}
+
 const axiosClient = axios.create({
-  baseURL: BASE_URL,
+  baseURL: API_BASE_URL,
   withCredentials: true,
+  timeout: 45000,
   headers: { 'Content-Type': 'application/json' },
 });
 
 axiosClient.interceptors.request.use((config) => {
-  if (accessTokenMemory) {
+  const url = String(config.url || '');
+  const isPublicEndpoint =
+    url.startsWith('/public') ||
+    url.includes('/auth/login') ||
+    url.includes('/auth/register') ||
+    url.includes('/auth/forgot-password') ||
+    url.includes('/auth/reset-password');
+
+  if (accessTokenMemory && !isPublicEndpoint) {
     config.headers.Authorization = `Bearer ${accessTokenMemory}`;
   }
 
@@ -37,26 +58,51 @@ axiosClient.interceptors.request.use((config) => {
     config.headers['Idempotency-Key'] = generateIdempotencyKey();
   }
 
+  inFlightRequests += 1;
+  config._slowTimer = setTimeout(() => {
+    if (inFlightRequests > 0) emitWakeState(true);
+  }, 3500);
+
   return config;
 });
+
+function clearSlowTimer(config) {
+  inFlightRequests = Math.max(0, inFlightRequests - 1);
+  if (config?._slowTimer) {
+    clearTimeout(config._slowTimer);
+    config._slowTimer = null;
+  }
+  if (inFlightRequests === 0) {
+    emitWakeState(false);
+  }
+}
 
 let refreshPromise = null;
 
 axiosClient.interceptors.response.use(
-  (res) => res,
+  (res) => {
+    clearSlowTimer(res.config);
+    return res;
+  },
   async (error) => {
     const original = error.config;
-    if (
-      error.response?.status === 401 &&
-      !original._retry &&
-      !original.url?.includes('/auth/login') &&
-      !original.url?.includes('/auth/refresh')
-    ) {
+    clearSlowTimer(original);
+
+    const url = String(original?.url || '');
+    const skipRefresh =
+      url.startsWith('/public') ||
+      url.includes('/auth/login') ||
+      url.includes('/auth/refresh') ||
+      url.includes('/auth/register') ||
+      url.includes('/auth/forgot-password') ||
+      url.includes('/auth/reset-password');
+
+    if (error.response?.status === 401 && original && !original._retry && !skipRefresh) {
       original._retry = true;
       try {
         if (!refreshPromise) {
           refreshPromise = axios
-            .post(`${BASE_URL}/auth/refresh`, {}, { withCredentials: true })
+            .post(`${API_BASE_URL}/auth/refresh`, {}, { withCredentials: true, timeout: 30000 })
             .finally(() => {
               refreshPromise = null;
             });

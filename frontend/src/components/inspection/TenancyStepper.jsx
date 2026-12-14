@@ -10,7 +10,7 @@ const STEPS = [
 
 function computeCurrentStep({ tenancy, moveIn, moveOut }) {
   if (!tenancy) return 1;
-  if (tenancy.status === 'SETTLED_CLOSED') return 6; 
+  if (tenancy.status === 'SETTLED_CLOSED') return 6;
 
   if (tenancy.status === 'DISPUTE_OPEN' || moveOut) {
     if (moveOut?.status === 'SEALED') return 5;
@@ -32,38 +32,38 @@ export default function TenancyStepper({ tenancy, moveIn, moveOut }) {
   const currentStep = computeCurrentStep({ tenancy, moveIn, moveOut });
 
   return (
-    <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm">
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+    <div className="sb-card p-4 sm:p-5">
+      <div className="grid grid-cols-2 gap-4 sm:grid-cols-5">
         {STEPS.map((step) => {
           const isCompleted = currentStep > step.id;
           const isCurrent = currentStep === step.id;
 
           return (
-            <div key={step.id} className="flex items-center gap-2.5">
+            <div key={step.id} className="flex items-center gap-3">
               <div
-                className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold transition ${
+                className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-bold transition ${
                   isCompleted
                     ? 'bg-emerald-600 text-white'
                     : isCurrent
-                      ? 'bg-blue-700 text-white ring-4 ring-blue-100'
-                      : 'bg-slate-100 text-slate-500'
+                      ? 'bg-[#0F766E] text-white ring-4 ring-teal-100'
+                      : 'bg-gray-100 text-gray-500'
                 }`}
               >
                 {isCompleted ? <Check className="h-4 w-4" /> : step.id}
               </div>
               <div className="min-w-0">
                 <p
-                  className={`truncate text-xs font-semibold ${
+                  className={`truncate text-sm font-semibold ${
                     isCurrent
-                      ? 'text-blue-800'
+                      ? 'text-[#0F766E]'
                       : isCompleted
                         ? 'text-emerald-800'
-                        : 'text-slate-500'
+                        : 'text-gray-500'
                   }`}
                 >
                   {step.label}
                 </p>
-                <p className="text-[10px] text-slate-400">
+                <p className="text-xs text-gray-500">
                   {isCompleted ? 'Completed' : isCurrent ? 'In Progress' : 'Upcoming'}
                 </p>
               </div>

@@ -24,23 +24,43 @@ async function upsertUser({
   completedVerifiedTenancies = 0,
 }) {
   const normalizedEmail = email.toLowerCase();
-  const passwordHash = await bcrypt.hash(password, 12);
-  const existing = await User.findOne({ email: normalizedEmail }).select('+passwordHash');
+  const existing = await User.findOne({
+    $or: [{ email: normalizedEmail }, { phone }],
+  }).select('+passwordHash');
 
   if (existing) {
-    existing.fullName = fullName;
-    existing.phone = phone;
-    existing.passwordHash = passwordHash;
-    if (ownerVerification) {
-      existing.ownerVerification = { ...existing.ownerVerification, ...ownerVerification };
+    let changed = false;
+    if (existing.email !== normalizedEmail) {
+      existing.email = normalizedEmail;
+      changed = true;
     }
-    existing.systemRole = systemRole;
-    existing.trustScore = trustScore;
-    existing.completedVerifiedTenancies = completedVerifiedTenancies;
-    await existing.save();
+    if (!(await bcrypt.compare(password, existing.passwordHash))) {
+      existing.passwordHash = await bcrypt.hash(password, 10);
+      changed = true;
+    }
+    if (existing.fullName !== fullName) {
+      existing.fullName = fullName;
+      changed = true;
+    }
+    if (existing.phone !== phone) {
+      existing.phone = phone;
+      changed = true;
+    }
+    if (existing.systemRole !== systemRole) {
+      existing.systemRole = systemRole;
+      changed = true;
+    }
+    if (ownerVerification && existing.ownerVerification?.status !== ownerVerification.status) {
+      existing.ownerVerification = { ...existing.ownerVerification, ...ownerVerification };
+      changed = true;
+    }
+    if (changed) {
+      await existing.save();
+    }
     return existing;
   }
 
+  const passwordHash = await bcrypt.hash(password, 10);
   const created = await User.create({
     fullName,
     email: normalizedEmail,
@@ -305,7 +325,10 @@ async function seedDemoPortfolio(owner, tenant1, tenant2, admin) {
   }
 }
 
-export async function ensureDemoSeeded() {
+let seedPromise = null;
+let seedCompleted = false;
+
+async function runDemoSeedInternal() {
   const envAdmin = await upsertUser({
     fullName: process.env.SEED_ADMIN_NAME || 'Saboot Admin',
     email: process.env.SEED_ADMIN_EMAIL || 'admin@saboot.app',
@@ -372,6 +395,17 @@ export async function ensureDemoSeeded() {
   });
 
   await seedDemoPortfolio(demoOwner, demoTenant1, demoTenant2, envAdmin);
+  seedCompleted = true;
+}
+
+export async function ensureDemoSeeded() {
+  if (seedCompleted) return;
+  if (!seedPromise) {
+    seedPromise = runDemoSeedInternal().finally(() => {
+      seedPromise = null;
+    });
+  }
+  return seedPromise;
 }
 
 async function seed() {

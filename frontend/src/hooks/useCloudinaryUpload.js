@@ -2,6 +2,9 @@ import { useState } from 'react';
 import axiosClient from '../api/axiosClient';
 
 async function computeFileSha256(file) {
+  if (typeof crypto === 'undefined' || !crypto.subtle) {
+    return null;
+  }
   const buffer = await file.arrayBuffer();
   const hashBuffer = await crypto.subtle.digest('SHA-256', buffer);
   return Array.from(new Uint8Array(hashBuffer))

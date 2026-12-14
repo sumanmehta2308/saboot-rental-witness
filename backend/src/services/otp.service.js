@@ -1,7 +1,8 @@
 import crypto from 'crypto';
 import { getRedisClient } from '../config/redis.js';
+import { OTP_VALIDITY_SECONDS } from './otpSlidingWindow.service.js';
 
-const OTP_TTL_SECONDS = 24 * 60 * 60; 
+const OTP_TTL_SECONDS = OTP_VALIDITY_SECONDS; // 20 minutes
 const MAX_OTP_ATTEMPTS = 5;
 
 function hashOtp(otp) {

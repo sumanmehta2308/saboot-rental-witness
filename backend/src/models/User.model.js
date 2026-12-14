@@ -30,6 +30,13 @@ const userSchema = new mongoose.Schema(
     trustScore: { type: Number, default: 100, min: 0, max: 100 },
     completedVerifiedTenancies: { type: Number, default: 0, min: 0 },
     isDisputeFlagged: { type: Boolean, default: false },
+    tokensInvalidBefore: { type: Date, default: null },
+    passwordResetOtp: {
+      hash: { type: String, default: null, select: false },
+      expiresAt: { type: Date, default: null, select: false },
+      attempts: { type: Number, default: 0, select: false },
+      lastSentAt: { type: Date, default: null, select: false },
+    },
   },
   { timestamps: true }
 );

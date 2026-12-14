@@ -7,6 +7,7 @@ import { evaluatePhotoLocation } from '../services/geo.service.js';
 import { enqueueSealJob } from '../queues/seal.queue.js';
 import { AppError, asyncHandler } from '../middlewares/error.middleware.js';
 import { emitTenancyEvent } from '../sockets/socketManager.js';
+import { createNotification, notifyUsers } from '../services/notification.service.js';
 
 async function loadAuthorizedInspection(inspectionId, user) {
   const inspection = await Inspection.findById(inspectionId);
@@ -144,6 +145,15 @@ export const submitInspection = asyncHandler(async (req, res) => {
   inspection.status = 'TENANT_SUBMITTED';
   await inspection.save();
 
+  await createNotification({
+    userId: tenancy.ownerId,
+    tenancyId: tenancy._id,
+    type: 'INSPECTION_SUBMITTED',
+    title: `${inspection.type === 'MOVE_IN' ? 'Move-In' : 'Move-Out'} Photos Submitted`,
+    message: 'Tenant submitted room photos for your room-by-room approval.',
+    link: `/inspections/${inspection._id}`,
+  });
+
   emitTenancyEvent(tenancy._id, 'inspection:submitted', {
     tenancyId: tenancy._id,
     inspectionId: inspection._id,
@@ -188,6 +198,17 @@ export const reviewInspection = asyncHandler(async (req, res) => {
   if (anyRejected) {
     inspection.status = 'CHANGES_REQUESTED';
     await inspection.save();
+
+    await notifyUsers(
+      tenancy.tenants.map((t) => t.userId),
+      {
+        tenancyId: tenancy._id,
+        type: 'INSPECTION_CHANGES_REQUESTED',
+        title: 'Inspection Re-Capture Requested',
+        message: 'Owner rejected one or more rooms. Please re-capture clear photos.',
+        link: `/inspections/${inspection._id}`,
+      }
+    );
 
     emitTenancyEvent(tenancy._id, 'inspection:changes_requested', {
       tenancyId: tenancy._id,

@@ -22,19 +22,19 @@ const ackSchema = z.object({
   decision: z.enum(['ACKNOWLEDGED', 'DISPUTED']),
 });
 
-router.use(requireAuth);
-
 router.post(
   '/tenancies/:id/incidents',
+  requireAuth,
   requireTenancyRole('ANY'),
   validateBody(createIncidentSchema),
   createIncident
 );
 
-router.get('/tenancies/:id/incidents', requireTenancyRole('ANY'), listIncidents);
+router.get('/tenancies/:id/incidents', requireAuth, requireTenancyRole('ANY'), listIncidents);
 
 router.patch(
   '/tenancies/:id/incidents/:incId/ack',
+  requireAuth,
   requireTenancyRole('ANY'),
   validateBody(ackSchema),
   acknowledgeIncident

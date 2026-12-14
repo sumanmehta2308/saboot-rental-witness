@@ -6,8 +6,13 @@ import {
   idempotencyGuard,
 } from '../src/middlewares/idempotency.middleware.js';
 import { applyPreAgreedCleaningSplits } from '../src/controllers/refund.controller.js';
-import { verifySignupOtpRecord } from '../src/controllers/auth.controller.js';
+import {
+  verifyPasswordResetOtpRecord,
+  verifySignupOtpRecord,
+} from '../src/controllers/auth.controller.js';
 import { Building } from '../src/models/Building.model.js';
+import { DisputeMediation } from '../src/models/DisputeMediation.model.js';
+import { Invite } from '../src/models/Invite.model.js';
 
 function createMockRedis() {
   const store = new Map();
@@ -220,4 +225,71 @@ test('Building model defines case-insensitive compound unique index to prevent d
   );
   assert.ok(dupGuard, 'Case-insensitive compound unique index on Building must exist');
   assert.deepEqual(dupGuard[1].collation, { locale: 'en', strength: 2 });
+});
+
+test('DisputeMediation claim schema supports optional evidencePhotoUrl for Move-Out damage claims', () => {
+  const doc = new DisputeMediation({
+    tenancyId: '507f1f77bcf86cd799439011',
+    preAgreedCleaningCharge: 400,
+    claimedDeductions: [
+      {
+        linkedItemId: 'item-1',
+        itemName: 'Living Room Sofa',
+        reason: 'Burn mark on armrest',
+        evidencePhotoUrl: 'https://res.cloudinary.com/demo/image/upload/damage.jpg',
+        claimedAmount: 1500,
+      },
+    ],
+  });
+
+  const err = doc.validateSync();
+  assert.equal(err, undefined);
+  assert.equal(
+    doc.claimedDeductions[0].evidencePhotoUrl,
+    'https://res.cloudinary.com/demo/image/upload/damage.jpg'
+  );
+});
+
+test('Invite model defines 48h TTL expiration index and active flag', () => {
+  const indexes = Invite.schema.indexes();
+  const ttlIdx = indexes.find(([fields, opts]) => fields.expiresAt === 1 && opts?.expireAfterSeconds === 0);
+  assert.ok(ttlIdx, 'Invite TTL index on expiresAt must exist');
+  assert.equal(Invite.schema.path('isActive').options.default, true);
+});
+
+test('Forgot password OTP verifier validates digest, handles expiry, and locks after 5 wrong attempts', () => {
+  const otp = '739201';
+  const hash = crypto.createHash('sha256').update(otp).digest('hex');
+
+  const validRes = verifyPasswordResetOtpRecord(
+    { hash, expiresAt: new Date(Date.now() + 60000), attempts: 0 },
+    otp
+  );
+  assert.equal(validRes.valid, true);
+  assert.equal(validRes.shouldClear, true);
+
+  const wrongRes = verifyPasswordResetOtpRecord(
+    { hash, expiresAt: new Date(Date.now() + 60000), attempts: 1 },
+    '000000'
+  );
+  assert.equal(wrongRes.valid, false);
+  assert.equal(wrongRes.reason, 'INVALID_OTP');
+  assert.equal(wrongRes.nextAttempts, 2);
+  assert.equal(wrongRes.attemptsRemaining, 3);
+
+  const lockRes = verifyPasswordResetOtpRecord(
+    { hash, expiresAt: new Date(Date.now() + 60000), attempts: 4 },
+    '000000'
+  );
+  assert.equal(lockRes.valid, false);
+  assert.equal(lockRes.reason, 'OTP_ATTEMPTS_EXCEEDED');
+  assert.equal(lockRes.shouldClear, true);
+
+  const expiredRes = verifyPasswordResetOtpRecord(
+    { hash, expiresAt: new Date(Date.now() - 1000), attempts: 0 },
+    otp
+  );
+  assert.equal(expiredRes.valid, false);
+  assert.equal(expiredRes.reason, 'OTP_EXPIRED');
+  assert.equal(expiredRes.shouldClear, true);
 });

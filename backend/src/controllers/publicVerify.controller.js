@@ -3,6 +3,7 @@ import { Building } from '../models/Building.model.js';
 import { Unit } from '../models/Unit.model.js';
 import { getRedisClient } from '../config/redis.js';
 import { AppError, asyncHandler } from '../middlewares/error.middleware.js';
+import { ensureDemoSeeded } from '../scripts/seed.js';
 
 const CACHE_TTL_SECONDS = 30 * 24 * 60 * 60; 
 
@@ -112,14 +113,21 @@ export const verifyOriginalFileHash = asyncHandler(async (req, res) => {
 });
 
 export const getSampleSealHash = asyncHandler(async (_req, res) => {
-  const sample = await Inspection.findOne({
-    status: 'SEALED',
-    'cryptographicProof.masterSealHash': { $exists: true, $ne: null },
-  })
-    .read('secondaryPreferred')
-    .sort({ 'cryptographicProof.sealedAt': -1 })
-    .select('cryptographicProof.masterSealHash type')
-    .lean();
+  const findSample = () =>
+    Inspection.findOne({
+      status: 'SEALED',
+      'cryptographicProof.masterSealHash': { $exists: true, $ne: null },
+    })
+      .read('secondaryPreferred')
+      .sort({ 'cryptographicProof.sealedAt': -1 })
+      .select('cryptographicProof.masterSealHash type')
+      .lean();
+
+  let sample = await findSample();
+  if (!sample) {
+    await ensureDemoSeeded().catch(() => {});
+    sample = await findSample();
+  }
 
   if (!sample?.cryptographicProof?.masterSealHash) {
     throw new AppError(

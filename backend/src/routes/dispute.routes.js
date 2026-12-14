@@ -19,6 +19,7 @@ const claimsSchema = z.object({
       linkedItemId: z.string().min(1),
       itemName: z.string().optional(),
       reason: z.string().min(2).max(400),
+      evidencePhotoUrl: z.string().url().optional().or(z.literal('')),
       claimedAmount: z.number().min(0),
     })
   ),
@@ -38,10 +39,9 @@ const resolveSchema = z.object({
   mediatorDecisionNote: z.string().min(5).max(1000),
 });
 
-router.use(requireAuth);
-
 router.post(
   '/tenancies/:id/disputes/claims',
+  requireAuth,
   requireTenancyRole('OWNER'),
   validateBody(claimsSchema),
   submitDeductionClaims
@@ -49,21 +49,24 @@ router.post(
 
 router.patch(
   '/tenancies/:id/disputes/respond',
+  requireAuth,
   requireTenancyRole('TENANT'),
   validateBody(respondSchema),
   respondToDeductions
 );
 
-router.post('/disputes/:id/escalate', escalateToMediation);
+router.post('/disputes/:id/escalate', requireAuth, escalateToMediation);
 
 router.get(
   '/disputes/mediator/queue',
+  requireAuth,
   requireSystemRole('MEDIATOR', 'ADMIN'),
   listMediatorQueue
 );
 
 router.patch(
   '/disputes/:id/resolve',
+  requireAuth,
   requireSystemRole('MEDIATOR', 'ADMIN'),
   validateBody(resolveSchema),
   resolveMediation

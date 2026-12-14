@@ -12,6 +12,7 @@ import {
 } from '../services/cryptoSeal.service.js';
 import { tryActivateTenancy } from '../controllers/deposit.controller.js';
 import { publishRealtimeEvent } from '../sockets/socketManager.js';
+import { notifyUsers } from '../services/notification.service.js';
 
 export async function processSealInspectionJob(job) {
   const { inspectionId } = job.data;
@@ -131,6 +132,15 @@ export async function processSealInspectionJob(job) {
   if (inspection.type === 'MOVE_IN') {
     await tryActivateTenancy(tenancy);
   }
+
+  await notifyUsers(partyIds, {
+    tenancyId: tenancy._id,
+    type: 'INSPECTION_SEALED',
+    title: `${inspection.type === 'MOVE_IN' ? 'Move-In' : 'Move-Out'} Report Sealed ✓`,
+    message: `Cryptographic SHA-256 certificate generated (${masterSealHash.slice(0, 12)}...) and emailed to all parties.`,
+    link: `/tenancies/${tenancy._id}`,
+    viaWorkerPubSub: true,
+  });
 
   await publishRealtimeEvent(tenancy._id, 'inspection:sealed', {
     tenancyId: String(tenancy._id),

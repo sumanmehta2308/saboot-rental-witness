@@ -1,5 +1,6 @@
-import { createContext, useContext, useEffect, useState } from 'react';
-import axiosClient, { getAccessToken, setAccessToken } from '../api/axiosClient';
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
+import axiosClient, { API_BASE_URL, getAccessToken, setAccessToken } from '../api/axiosClient';
 
 const AuthContext = createContext(null);
 const MODE_STORAGE_KEY = 'saboot_active_mode';
@@ -7,9 +8,11 @@ const MODE_STORAGE_KEY = 'saboot_active_mode';
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [serverWaking, setServerWaking] = useState(false);
   const [activeMode, setActiveModeState] = useState(
     () => localStorage.getItem(MODE_STORAGE_KEY) || 'TENANT'
   );
+  const manualAuthEpochRef = useRef(0);
 
   const setActiveMode = (mode) => {
     const normalized = mode === 'OWNER' ? 'OWNER' : 'TENANT';
@@ -18,44 +21,66 @@ export function AuthProvider({ children }) {
   };
 
   const fetchMe = async () => {
+    const epochAtStart = manualAuthEpochRef.current;
     if (!getAccessToken()) {
       setLoading(false);
       return;
     }
     try {
       const { data } = await axiosClient.get('/auth/me');
-      setUser(data.user);
+      if (manualAuthEpochRef.current === epochAtStart) {
+        setUser(data.user);
+      }
     } catch {
-      setAccessToken(null);
-      setUser(null);
+      if (manualAuthEpochRef.current === epochAtStart) {
+        setAccessToken(null);
+        setUser(null);
+      }
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
+    // Silent health pre-warm so Render/backend wakes up while visitor reads landing/login page
+    fetch(`${API_BASE_URL}/health`, { method: 'GET', cache: 'no-store' }).catch(() => {});
     fetchMe();
+
+    const handleWake = (event) => {
+      setServerWaking(Boolean(event?.detail?.waking));
+    };
+    window.addEventListener('saboot:server-waking', handleWake);
+    return () => window.removeEventListener('saboot:server-waking', handleWake);
   }, []);
 
   const login = async (credentials, preferredMode = null) => {
+    manualAuthEpochRef.current += 1;
     const { data } = await axiosClient.post('/auth/login', credentials);
     setAccessToken(data.accessToken);
-    setUser(data.user);
-    if (preferredMode) {
-      setActiveMode(preferredMode);
-    }
+    flushSync(() => {
+      setUser(data.user);
+      setLoading(false);
+      if (preferredMode) {
+        setActiveMode(preferredMode);
+      }
+    });
     return data.user;
   };
 
   const register = async (payload, preferredMode = 'TENANT') => {
+    manualAuthEpochRef.current += 1;
     const { data } = await axiosClient.post('/auth/register', payload);
     setAccessToken(data.accessToken);
-    setUser(data.user);
-    setActiveMode(preferredMode);
+    flushSync(() => {
+      setUser(data.user);
+      setLoading(false);
+      setActiveMode(preferredMode);
+    });
     return data.user;
   };
 
   const logout = async () => {
+    manualAuthEpochRef.current += 1;
     try {
       await axiosClient.post('/auth/logout');
     } finally {
@@ -70,6 +95,7 @@ export function AuthProvider({ children }) {
         user,
         setUser,
         loading,
+        serverWaking,
         activeMode,
         setActiveMode,
         login,
