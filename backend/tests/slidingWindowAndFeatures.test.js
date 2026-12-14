@@ -15,6 +15,7 @@ import { Tenancy } from '../src/models/Tenancy.model.js';
 import { Inspection } from '../src/models/Inspection.model.js';
 import { createApp } from '../src/app.js';
 import { getRedisClient } from '../src/config/redis.js';
+import { parseMailFrom, sendViaSendGridApi } from '../src/config/mailer.js';
 
 function createZSetMockRedis() {
   const zsets = new Map();
@@ -220,4 +221,42 @@ test('Public verify and health routes do NOT require auth while protected routes
       // ignore if not connected
     }
   }
+});
+
+test('SendGrid HTTPS v3 mailer parses sender and formats attachment payload for Render free tier', async () => {
+  const sender = parseMailFrom('Saboot Witness <sumanmehta8298@gmail.com>');
+  assert.deepEqual(sender, { name: 'Saboot Witness', email: 'sumanmehta8298@gmail.com' });
+
+  let capturedUrl = null;
+  let capturedInit = null;
+  const result = await sendViaSendGridApi({
+    apiKey: 'SG.test-key-123',
+    fromStr: 'Saboot Witness <sumanmehta8298@gmail.com>',
+    to: 'tenant@example.com',
+    subject: 'Reset OTP',
+    html: '<p>123456</p>',
+    attachments: [{ filename: 'cert.pdf', content: Buffer.from('%PDF-1.4'), contentType: 'application/pdf' }],
+    fetcher: async (url, init) => {
+      capturedUrl = url;
+      capturedInit = init;
+      return {
+        ok: true,
+        status: 202,
+        headers: new Headers({ 'x-message-id': 'sg-msg-202' }),
+      };
+    },
+  });
+
+  assert.equal(capturedUrl, 'https://api.sendgrid.com/v3/mail/send');
+  assert.equal(capturedInit.headers.Authorization, 'Bearer SG.test-key-123');
+  const body = JSON.parse(capturedInit.body);
+  assert.equal(body.from.email, 'sumanmehta8298@gmail.com');
+  assert.equal(body.personalizations[0].to[0].email, 'tenant@example.com');
+  assert.equal(body.content[0].type, 'text/html');
+  assert.equal(body.attachments[0].filename, 'cert.pdf');
+  assert.equal(body.attachments[0].type, 'application/pdf');
+  assert.equal(body.attachments[0].content, Buffer.from('%PDF-1.4').toString('base64'));
+  assert.equal(result.accepted, true);
+  assert.equal(result.status, 202);
+  assert.equal(result.messageId, 'sg-msg-202');
 });

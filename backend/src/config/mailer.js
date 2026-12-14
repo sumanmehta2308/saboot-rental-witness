@@ -1,94 +1,85 @@
-import nodemailer from 'nodemailer';
+const SENDGRID_ENDPOINT = 'https://api.sendgrid.com/v3/mail/send';
 
-let transporter = null;
-
-function getTransporter() {
-  if (transporter) return transporter;
-
-  const { SMTP_HOST, SMTP_PORT, SMTP_SECURE, SMTP_USER, SMTP_PASS } = process.env;
-  if (!SMTP_HOST || !SMTP_USER || !SMTP_PASS) {
-    return null;
+/**
+ * Parse `"Display Name <email@example.com>"` into `{ name, email }` for SendGrid.
+ */
+export function parseMailFrom(fromStr) {
+  const raw = String(fromStr || 'Saboot Witness <noreply@saboot.app>').trim();
+  const match = raw.match(/^(.*)<([^>]+)>$/);
+  if (match) {
+    const name = match[1].trim().replace(/^["']|["']$/g, '');
+    const email = match[2].trim();
+    return name ? { name, email } : { email };
   }
-
-  const port = Number(SMTP_PORT || 465);
-  // Port 587 uses STARTTLS (secure: false); Port 465 uses implicit TLS (secure: true)
-  const secure = port === 465 ? true : port === 587 ? false : SMTP_SECURE !== 'false';
-
-  transporter = nodemailer.createTransport({
-    host: SMTP_HOST,
-    port,
-    secure,
-    auth: {
-      user: SMTP_USER,
-      pass: SMTP_PASS,
-    },
-    connectionTimeout: 6000,
-    greetingTimeout: 6000,
-    socketTimeout: 8000,
-  });
-
-  return transporter;
+  return { name: 'Saboot Witness', email: raw };
 }
 
-async function sendViaResendApi({ apiKey, from, to, subject, html, attachments = [] }) {
-  const payload = {
+/**
+ * Send email via SendGrid v3 REST API over HTTPS (port 443 — compatible with Render Free Tier).
+ * Returns { accepted, status, messageId } since SendGrid responds with 202 Accepted and an empty body.
+ */
+export async function sendViaSendGridApi({ to, subject, html, attachments = [], apiKey, fromStr, fetcher = fetch }) {
+  const recipients = (Array.isArray(to) ? to : [to])
+    .filter(Boolean)
+    .map((email) => ({ email: String(email).trim() }));
+
+  if (recipients.length === 0) {
+    throw new Error('SENDGRID_NO_RECIPIENTS');
+  }
+
+  const from = parseMailFrom(fromStr);
+  const body = {
+    personalizations: [{ to: recipients }],
     from,
-    to: Array.isArray(to) ? to : [to],
     subject,
-    html,
-    ...(attachments.length > 0
-      ? {
-          attachments: attachments.map((att) => ({
-            filename: att.filename,
-            content: Buffer.isBuffer(att.content)
-              ? att.content.toString('base64')
-              : att.content,
-          })),
-        }
-      : {}),
+    content: [{ type: 'text/html', value: html }],
   };
 
-  const res = await fetch('https://api.resend.com/emails', {
+  if (attachments.length > 0) {
+    body.attachments = attachments.map((att) => ({
+      content: Buffer.isBuffer(att.content)
+        ? att.content.toString('base64')
+        : Buffer.from(att.content || '').toString('base64'),
+      filename: att.filename,
+      type: att.contentType || 'application/octet-stream',
+      disposition: 'attachment',
+    }));
+  }
+
+  const res = await fetcher(SENDGRID_ENDPOINT, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${apiKey}`,
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify(payload),
+    body: JSON.stringify(body),
     signal: AbortSignal.timeout(8000),
   });
 
   if (!res.ok) {
     const errText = await res.text().catch(() => '');
-    throw new Error(`Resend API error (${res.status}): ${errText}`);
+    throw new Error(`SendGrid API error (${res.status}): ${errText}`);
   }
-  return res.json();
+
+  return {
+    accepted: true,
+    status: res.status,
+    messageId: res.headers?.get?.('x-message-id') || null,
+  };
 }
 
 /**
- * Send transactional email via Resend HTTPS API (port 443, Render-safe) or SMTP with strict 6s timeout.
+ * Dispatch transactional email via SendGrid HTTPS v3 API.
+ * Falls back cleanly to a dev-only console log when SENDGRID_API_KEY is not configured.
  */
 export async function sendMail({ to, subject, html, attachments = [] }) {
-  const from = process.env.MAIL_FROM || 'Saboot Witness <onboarding@resend.dev>';
-  const resendKey =
-    process.env.RESEND_API_KEY ||
-    (process.env.SMTP_PASS?.startsWith('re_') ? process.env.SMTP_PASS : null);
+  const apiKey = process.env.SENDGRID_API_KEY?.trim();
+  const fromStr = process.env.MAIL_FROM || 'Saboot Witness <noreply@saboot.app>';
 
-  if (resendKey) {
-    return sendViaResendApi({ apiKey: resendKey, from, to, subject, html, attachments });
-  }
-
-  const tx = getTransporter();
-  if (!tx) {
-    console.warn(`[Mailer:DEV-FALLBACK] Email not configured. to=${to} subject="${subject}"`);
+  if (!apiKey) {
+    console.warn(`[Mailer:DEV-FALLBACK] SENDGRID_API_KEY not set — email logged locally -> To: ${to} | Subject: ${subject}`);
     return { mocked: true, to, subject };
   }
 
-  return tx.sendMail({
-    from,
-    to,
-    subject,
-    html,
-    attachments,
-  });
+  return sendViaSendGridApi({ to, subject, html, attachments, apiKey, fromStr });
 }

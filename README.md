@@ -83,7 +83,7 @@ When tenants pay large rental security deposits (for example, ₹1,00,000), Move
 ## Tech Stack
 
 - **Frontend:** React 18, Vite 6, Tailwind CSS v3, React Router v7, Axios (single-flight 401 refresh queue + automatic `Idempotency-Key` + cold-start banner), Socket.IO Client (`polling` → `websocket`), Web Crypto API, Lucide Icons.
-- **Backend API & Worker:** Node.js (`>= 20`), Express 4, Mongoose 9 (MongoDB Atlas with `maxPoolSize: 50`, `secondaryPreferred` reads), Redis (`ioredis`) + BullMQ 5, Socket.IO 4 (`@socket.io/redis-adapter`), Zod 4, PDFKit, QRCode, Cloudinary v2, Nodemailer / Resend HTTPS API, `concurrently`.
+- **Backend API & Worker:** Node.js (`>= 20`), Express 4, Mongoose 9 (MongoDB Atlas with `maxPoolSize: 50`, `secondaryPreferred` reads), Redis (`ioredis`) + BullMQ 5, Socket.IO 4 (`@socket.io/redis-adapter`), Zod 4, PDFKit, QRCode, Cloudinary v2, SendGrid HTTPS v3 API, `concurrently`.
 
 ---
 
@@ -124,8 +124,9 @@ CLOUDINARY_CLOUD_NAME=<your-cloud-name>
 CLOUDINARY_API_KEY=<your-api-key>
 CLOUDINARY_API_SECRET=<your-api-secret>
 
-RESEND_API_KEY=<re_your_resend_key>
-MAIL_FROM=Saboot Witness <onboarding@resend.dev>
+# Production HTTPS Email API (SendGrid v3 over port 443 — compatible with Render Free Tier)
+SENDGRID_API_KEY=<SG.your_sendgrid_api_key>
+MAIL_FROM=Saboot Witness <your-verified-sender@gmail.com>
 
 CLIENT_URL=http://localhost:5173
 PUBLIC_VERIFY_BASE_URL=http://localhost:5173/verify
@@ -171,7 +172,7 @@ On server startup (and via `npm run seed`), `seed.js` idempotently provisions **
 ## Verification, Testing & Benchmarking
 
 ```bash
-# 1. Run Backend Unit & Route Isolation Tests (22 tests across 5 suites)
+# 1. Run Backend Unit & Route Isolation Tests (23 tests across 5 suites)
 cd backend
 npm test
 
@@ -195,6 +196,6 @@ Test suites in `backend/tests/`:
 
 ## Cloud Deployment Notes (Render + Vercel + Atlas + Upstash)
 
-- **Outbound SMTP vs HTTPS Email:** Render Free instances restrict outbound SMTP (`465`/`587`). `backend/src/config/mailer.js` uses the Resend HTTPS API on port `443` when `RESEND_API_KEY` (or `SMTP_PASS=re_...`) is set, with dev console preview fallback locally.
+- **Outbound SMTP vs HTTPS Email:** Render Free instances restrict outbound SMTP (`465`/`587`). `backend/src/config/mailer.js` uses the SendGrid v3 REST API (`SENDGRID_API_KEY`) over HTTPS port `443` with a verified `MAIL_FROM` Single Sender Identity, avoiding SMTP timeouts (and logs dev-only OTP previews locally when `SENDGRID_API_KEY` is unset).
 - **CORS & Cross-Site Cookies:** Set `CLIENT_URL=https://saboot-rental-witness.vercel.app` and `PUBLIC_VERIFY_BASE_URL=https://saboot-rental-witness.vercel.app/verify` on Render, and `VITE_API_URL=https://saboot-api.onrender.com/api/v1` on Vercel.
 - **Upstash Redis Command Optimization:** BullMQ worker (`worker.js`) configures `stalledInterval: 300000` and `drainDelay: 30` to conserve idle polling commands on free Redis tiers.
