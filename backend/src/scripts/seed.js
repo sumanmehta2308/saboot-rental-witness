@@ -328,7 +328,19 @@ async function seedDemoPortfolio(owner, tenant1, tenant2, admin) {
 let seedPromise = null;
 let seedCompleted = false;
 
-async function runDemoSeedInternal() {
+async function runDemoSeedInternal({ forceUpsert = false } = {}) {
+  if (!forceUpsert) {
+    const [hasMediatorDemo, hasDemoOwner, hasSampleBuilding] = await Promise.all([
+      User.exists({ email: 'mediator.demo@saboot.app' }),
+      User.exists({ email: 'owner.demo@saboot.app' }),
+      Building.exists({ buildingName: 'Shanti Residency' }),
+    ]);
+    if (hasMediatorDemo && hasDemoOwner && hasSampleBuilding) {
+      seedCompleted = true;
+      return;
+    }
+  }
+
   const envAdmin = await upsertUser({
     fullName: process.env.SEED_ADMIN_NAME || 'Saboot Admin',
     email: process.env.SEED_ADMIN_EMAIL || 'admin@saboot.app',
@@ -337,71 +349,68 @@ async function runDemoSeedInternal() {
     systemRole: 'ADMIN',
   });
 
-  await upsertUser({
-    fullName: process.env.SEED_MEDIATOR_NAME || 'Saboot Mediator',
-    email: process.env.SEED_MEDIATOR_EMAIL || 'mediator@saboot.app',
-    phone: process.env.SEED_MEDIATOR_PHONE || '9000000002',
-    password: process.env.SEED_MEDIATOR_PASSWORD || 'ChangeMeMediator@123',
-    systemRole: 'MEDIATOR',
-  });
-
-  const demoOwner = await upsertUser({
-    fullName: 'Vikram Mehta (Demo Owner)',
-    email: 'owner.demo@saboot.app',
-    phone: '9800000101',
-    password: DEMO_PASSWORD,
-    systemRole: 'USER',
-    trustScore: 96,
-    completedVerifiedTenancies: 4,
-    ownerVerification: {
-      status: 'VERIFIED',
-      documentType: 'ELECTRICITY_BILL',
-      cloudinaryPublicId: 'saboot/kyc_private/demo_bescom_bill',
-      reviewedBy: envAdmin._id,
-      reviewedAt: new Date(),
-    },
-  });
-
-  const demoTenant1 = await upsertUser({
-    fullName: 'Aarav Sharma (Demo Tenant)',
-    email: 'tenant.demo@saboot.app',
-    phone: '9800000102',
-    password: DEMO_PASSWORD,
-    systemRole: 'USER',
-  });
-
-  const demoTenant2 = await upsertUser({
-    fullName: 'Rohan Verma (Demo Roommate)',
-    email: 'roommate.demo@saboot.app',
-    phone: '9800000103',
-    password: DEMO_PASSWORD,
-    systemRole: 'USER',
-  });
-
-  await upsertUser({
-    fullName: 'Ananya Iyer (Demo Admin)',
-    email: 'admin.demo@saboot.app',
-    phone: '9800000104',
-    password: DEMO_PASSWORD,
-    systemRole: 'ADMIN',
-  });
-
-  await upsertUser({
-    fullName: 'Justice K. Rao (Demo Mediator)',
-    email: 'mediator.demo@saboot.app',
-    phone: '9800000105',
-    password: DEMO_PASSWORD,
-    systemRole: 'MEDIATOR',
-  });
+  const [, demoOwner, demoTenant1, demoTenant2] = await Promise.all([
+    upsertUser({
+      fullName: process.env.SEED_MEDIATOR_NAME || 'Saboot Mediator',
+      email: process.env.SEED_MEDIATOR_EMAIL || 'mediator@saboot.app',
+      phone: process.env.SEED_MEDIATOR_PHONE || '9000000002',
+      password: process.env.SEED_MEDIATOR_PASSWORD || 'ChangeMeMediator@123',
+      systemRole: 'MEDIATOR',
+    }),
+    upsertUser({
+      fullName: 'Vikram Mehta (Demo Owner)',
+      email: 'owner.demo@saboot.app',
+      phone: '9800000101',
+      password: DEMO_PASSWORD,
+      systemRole: 'USER',
+      trustScore: 96,
+      completedVerifiedTenancies: 4,
+      ownerVerification: {
+        status: 'VERIFIED',
+        documentType: 'ELECTRICITY_BILL',
+        cloudinaryPublicId: 'saboot/kyc_private/demo_bescom_bill',
+        reviewedBy: envAdmin._id,
+        reviewedAt: new Date(),
+      },
+    }),
+    upsertUser({
+      fullName: 'Aarav Sharma (Demo Tenant)',
+      email: 'tenant.demo@saboot.app',
+      phone: '9800000102',
+      password: DEMO_PASSWORD,
+      systemRole: 'USER',
+    }),
+    upsertUser({
+      fullName: 'Rohan Verma (Demo Roommate)',
+      email: 'roommate.demo@saboot.app',
+      phone: '9800000103',
+      password: DEMO_PASSWORD,
+      systemRole: 'USER',
+    }),
+    upsertUser({
+      fullName: 'Ananya Iyer (Demo Admin)',
+      email: 'admin.demo@saboot.app',
+      phone: '9800000104',
+      password: DEMO_PASSWORD,
+      systemRole: 'ADMIN',
+    }),
+    upsertUser({
+      fullName: 'Justice K. Rao (Demo Mediator)',
+      email: 'mediator.demo@saboot.app',
+      phone: '9800000105',
+      password: DEMO_PASSWORD,
+      systemRole: 'MEDIATOR',
+    }),
+  ]);
 
   await seedDemoPortfolio(demoOwner, demoTenant1, demoTenant2, envAdmin);
   seedCompleted = true;
 }
 
-export async function ensureDemoSeeded() {
-  if (seedCompleted) return;
+export async function ensureDemoSeeded(options = {}) {
+  if (seedCompleted && !options.forceUpsert) return;
   if (!seedPromise) {
-    seedPromise = runDemoSeedInternal().finally(() => {
+    seedPromise = runDemoSeedInternal(options).finally(() => {
       seedPromise = null;
     });
   }
@@ -410,7 +419,7 @@ export async function ensureDemoSeeded() {
 
 async function seed() {
   await connectDB();
-  await ensureDemoSeeded();
+  await ensureDemoSeeded({ forceUpsert: true });
   console.log('[Seed] Completed idempotent seed.');
   await disconnectDB();
 }

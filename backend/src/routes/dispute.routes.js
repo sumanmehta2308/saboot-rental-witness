@@ -3,6 +3,7 @@ import { z } from 'zod';
 import {
   escalateToMediation,
   listMediatorQueue,
+  listMediatorResolutionHistory,
   resolveMediation,
   respondToDeductions,
   submitDeductionClaims,
@@ -30,6 +31,8 @@ const respondSchema = z.object({
     z.object({
       linkedItemId: z.string().min(1),
       tenantStatus: z.enum(['ACCEPTED', 'DISPUTED']),
+      tenantCounterNote: z.string().max(500).optional(),
+      tenantEvidencePhotoUrl: z.string().url().optional().or(z.literal('')),
     })
   ),
 });
@@ -62,6 +65,13 @@ router.get(
   requireAuth,
   requireSystemRole('MEDIATOR', 'ADMIN'),
   listMediatorQueue
+);
+
+router.get(
+  '/disputes/mediator/history',
+  requireAuth,
+  requireSystemRole('MEDIATOR', 'ADMIN'),
+  listMediatorResolutionHistory
 );
 
 router.patch(

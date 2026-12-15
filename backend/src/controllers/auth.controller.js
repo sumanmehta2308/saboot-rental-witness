@@ -7,7 +7,7 @@ import { Unit } from '../models/Unit.model.js';
 import { Tenancy } from '../models/Tenancy.model.js';
 import { Invite } from '../models/Invite.model.js';
 import { Notification } from '../models/Notification.model.js';
-import { getRedisClient } from '../config/redis.js';
+import { getRedisClient, runRedisFailOpen } from '../config/redis.js';
 import { createSignedUploadParams } from '../config/cloudinary.js';
 import { sendMail } from '../config/mailer.js';
 import { AppError, asyncHandler } from '../middlewares/error.middleware.js';
@@ -303,27 +303,25 @@ export const login = asyncHandler(async (req, res) => {
   const { email, password } = req.body;
   const normalizedEmail = email.toLowerCase().trim();
 
-  if (normalizedEmail.endsWith('@saboot.app')) {
-    await ensureDemoSeeded().catch(() => {});
-  }
-
-  let user = await User.findOne({ email: normalizedEmail }).select('+passwordHash');
+  // Check database first so existing accounts (including demo accounts) log in without waiting on seeding
+  let user = await User.findOne({ email: normalizedEmail }).select('+passwordHash').lean();
   if (!user && normalizedEmail.endsWith('@saboot.app')) {
     await ensureDemoSeeded().catch(() => {});
-    user = await User.findOne({ email: normalizedEmail }).select('+passwordHash');
+    user = await User.findOne({ email: normalizedEmail }).select('+passwordHash').lean();
   }
 
   if (!user || !(await bcrypt.compare(password, user.passwordHash))) {
-    await recordLoginFailure(req.ip, email);
+    recordLoginFailure(req.ip, email).catch(() => {});
     throw new AppError('Invalid email or password', 401, 'INVALID_CREDENTIALS');
   }
 
   const { accessToken, refreshToken, tokenId } = signTokens(user);
-  const redis = getRedisClient();
-  await Promise.all([
-    clearLoginFailures(req.ip, email),
-    redis.set(`refresh:${user._id}:${tokenId}`, '1', 'EX', REFRESH_TTL_SECONDS).catch(() => {}),
-  ]);
+  clearLoginFailures(req.ip, email).catch(() => {});
+  await runRedisFailOpen(
+    (redis) => redis.set(`refresh:${user._id}:${tokenId}`, '1', 'EX', REFRESH_TTL_SECONDS),
+    null,
+    450
+  );
 
   setRefreshCookie(res, refreshToken);
   res.json({

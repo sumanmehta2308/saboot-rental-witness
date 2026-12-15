@@ -1,4 +1,5 @@
 import { User } from '../models/User.model.js';
+import { AuditHistory } from '../models/AuditHistory.model.js';
 import { generatePrivateKycSignedUrl } from '../config/cloudinary.js';
 import { AppError, asyncHandler } from '../middlewares/error.middleware.js';
 import { createNotification } from '../services/notification.service.js';
@@ -47,7 +48,10 @@ export const reviewOwnerVerification = asyncHandler(async (req, res) => {
   const { userId } = req.params;
   const { decision, rejectionReason } = req.body;
 
-  const owner = await User.findById(userId);
+  const [owner, adminActor] = await Promise.all([
+    User.findById(userId),
+    User.findById(req.user.id).select('fullName email systemRole').lean(),
+  ]);
   if (!owner) throw new AppError('Owner not found', 404, 'USER_NOT_FOUND');
 
   if (decision === 'VERIFIED') {
@@ -62,6 +66,27 @@ export const reviewOwnerVerification = asyncHandler(async (req, res) => {
   owner.ownerVerification.reviewedBy = req.user.id;
   owner.ownerVerification.reviewedAt = new Date();
   await owner.save();
+
+  await AuditHistory.create({
+    category: 'ADMIN_KYC_REVIEW',
+    actorId: req.user.id,
+    actorName: adminActor?.fullName || 'Saboot Admin',
+    actorEmail: adminActor?.email || req.user.email || '',
+    actorRole: adminActor?.systemRole || req.user.systemRole || 'ADMIN',
+    targetUserId: owner._id,
+    decision,
+    summary:
+      decision === 'VERIFIED'
+        ? `Approved Owner KYC (${owner.ownerVerification?.documentType || 'DOCUMENT'}) for ${owner.fullName}`
+        : `Rejected Owner KYC for ${owner.fullName}: ${owner.ownerVerification.rejectionReason}`,
+    metadata: {
+      ownerName: owner.fullName,
+      ownerEmail: owner.email,
+      ownerPhone: owner.phone,
+      documentType: owner.ownerVerification?.documentType || null,
+      rejectionReason: owner.ownerVerification?.rejectionReason || null,
+    },
+  });
 
   await createNotification({
     userId: owner._id,
@@ -79,4 +104,54 @@ export const reviewOwnerVerification = asyncHandler(async (req, res) => {
     userId: owner._id,
     status: owner.ownerVerification.status,
   });
+});
+
+export const listAdminVerificationHistory = asyncHandler(async (req, res) => {
+  const limit = Math.min(100, Math.max(1, Number(req.query.limit || 50)));
+
+  const [auditEntries, reviewedOwners] = await Promise.all([
+    AuditHistory.find({ category: 'ADMIN_KYC_REVIEW' })
+      .sort({ createdAt: -1 })
+      .limit(limit)
+      .lean(),
+    User.find({
+      'ownerVerification.status': { $in: ['VERIFIED', 'REJECTED'] },
+      'ownerVerification.reviewedBy': { $ne: null },
+    })
+      .populate('ownerVerification.reviewedBy', 'fullName email systemRole')
+      .select('fullName email phone ownerVerification updatedAt')
+      .sort({ 'ownerVerification.reviewedAt': -1 })
+      .limit(limit)
+      .lean(),
+  ]);
+
+  const coveredTargetIds = new Set(auditEntries.map((e) => String(e.targetUserId)));
+
+  const fallbackEntries = reviewedOwners
+    .filter((owner) => !coveredTargetIds.has(String(owner._id)))
+    .map((owner) => ({
+      _id: `legacy-kyc-${owner._id}`,
+      category: 'ADMIN_KYC_REVIEW',
+      actorId: owner.ownerVerification?.reviewedBy?._id || null,
+      actorName: owner.ownerVerification?.reviewedBy?.fullName || 'Saboot Admin',
+      actorEmail: owner.ownerVerification?.reviewedBy?.email || '',
+      actorRole: owner.ownerVerification?.reviewedBy?.systemRole || 'ADMIN',
+      targetUserId: owner._id,
+      decision: owner.ownerVerification?.status,
+      summary: `${owner.ownerVerification?.status === 'VERIFIED' ? 'Approved' : 'Rejected'} Owner KYC (${owner.ownerVerification?.documentType || 'DOCUMENT'}) for ${owner.fullName}`,
+      metadata: {
+        ownerName: owner.fullName,
+        ownerEmail: owner.email,
+        ownerPhone: owner.phone,
+        documentType: owner.ownerVerification?.documentType || null,
+        rejectionReason: owner.ownerVerification?.rejectionReason || null,
+      },
+      createdAt: owner.ownerVerification?.reviewedAt || owner.updatedAt,
+    }));
+
+  const history = [...auditEntries, ...fallbackEntries].sort(
+    (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+  );
+
+  res.json({ success: true, history });
 });

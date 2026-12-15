@@ -7,8 +7,9 @@ export function buildRedisOptions(extra = {}) {
   const isTls = url.startsWith('rediss://');
 
   return {
-    maxRetriesPerRequest: null, 
+    maxRetriesPerRequest: null,
     enableReadyCheck: false,
+    connectTimeout: 1500,
     ...(isTls ? { tls: { rejectUnauthorized: false } } : {}),
     ...extra,
   };
@@ -27,9 +28,33 @@ export function createRedisClient(extra = {}) {
 
 export function getRedisClient() {
   if (!sharedClient) {
-    sharedClient = createRedisClient({ commandTimeout: 2000 });
+    sharedClient = createRedisClient({ commandTimeout: 800 });
   }
   return sharedClient;
+}
+
+/**
+ * Execute a non-critical fail-open Redis operation without ever stalling an HTTP request.
+ * If Redis is not ready or exceeds timeoutMs, immediately resolves to fallback.
+ */
+export async function runRedisFailOpen(fn, fallback = null, timeoutMs = 350) {
+  try {
+    const client = getRedisClient();
+    if (!client || client.status !== 'ready') {
+      return fallback;
+    }
+
+    let timerId;
+    const timeoutPromise = new Promise((resolve) => {
+      timerId = setTimeout(() => resolve(fallback), timeoutMs);
+    });
+
+    const result = await Promise.race([Promise.resolve().then(() => fn(client)), timeoutPromise]);
+    clearTimeout(timerId);
+    return result;
+  } catch {
+    return fallback;
+  }
 }
 
 export async function closeRedisClient() {

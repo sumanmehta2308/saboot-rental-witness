@@ -15,7 +15,11 @@ import { Tenancy } from '../src/models/Tenancy.model.js';
 import { Inspection } from '../src/models/Inspection.model.js';
 import { createApp } from '../src/app.js';
 import { getRedisClient } from '../src/config/redis.js';
+import mongoose from 'mongoose';
 import { parseMailFrom, sendViaSendGridApi } from '../src/config/mailer.js';
+import { checkFixedWindowRateLimit } from '../src/middlewares/rateLimit.middleware.js';
+import { AuditHistory } from '../src/models/AuditHistory.model.js';
+import { DisputeMediation } from '../src/models/DisputeMediation.model.js';
 
 function createZSetMockRedis() {
   const zsets = new Map();
@@ -259,4 +263,94 @@ test('SendGrid HTTPS v3 mailer parses sender and formats attachment payload for 
   assert.equal(result.accepted, true);
   assert.equal(result.status, 202);
   assert.equal(result.messageId, 'sg-msg-202');
+});
+
+test('Rate limiter self-heals keys missing TTL (-1) so localhost never permanently locks on 429', async () => {
+  const counts = new Map([['rl_auth:127.0.0.1', 30]]);
+  const ttls = new Map([['rl_auth:127.0.0.1', -1]]);
+  const expireCalls = [];
+
+  const mockRedis = {
+    multi() {
+      const ops = [];
+      return {
+        incr(k) {
+          ops.push(() => {
+            const next = (counts.get(k) || 0) + 1;
+            counts.set(k, next);
+            return [null, next];
+          });
+          return this;
+        },
+        ttl(k) {
+          ops.push(() => [null, ttls.has(k) ? ttls.get(k) : -1]);
+          return this;
+        },
+        async exec() {
+          return ops.map((fn) => fn());
+        },
+      };
+    },
+    async expire(k, seconds) {
+      expireCalls.push({ key: k, seconds });
+      ttls.set(k, seconds);
+      return 1;
+    },
+  };
+
+  const result = await checkFixedWindowRateLimit({
+    redis: mockRedis,
+    key: 'rl_auth:127.0.0.1',
+    windowSeconds: 60,
+    maxRequests: 25,
+  });
+
+  assert.equal(result.exceeded, true);
+  assert.equal(result.retryAfterSeconds, 60);
+  assert.equal(expireCalls.length, 1);
+  assert.deepEqual(expireCalls[0], { key: 'rl_auth:127.0.0.1', seconds: 60 });
+});
+
+test('AuditHistory and DisputeMediation schemas validate Admin/Mediator history and Tenant counter-evidence', () => {
+  const adminAudit = new AuditHistory({
+    category: 'ADMIN_KYC_REVIEW',
+    actorId: new mongoose.Types.ObjectId(),
+    actorName: 'Ananya Iyer',
+    actorEmail: 'admin.demo@saboot.app',
+    actorRole: 'ADMIN',
+    targetUserId: new mongoose.Types.ObjectId(),
+    decision: 'VERIFIED',
+    summary: 'Approved Owner KYC',
+  });
+  assert.equal(adminAudit.validateSync(), undefined);
+
+  const mediatorAudit = new AuditHistory({
+    category: 'MEDIATOR_RESOLUTION',
+    actorId: new mongoose.Types.ObjectId(),
+    actorName: 'Justice K. Rao',
+    actorEmail: 'mediator.demo@saboot.app',
+    actorRole: 'MEDIATOR',
+    tenancyId: new mongoose.Types.ObjectId(),
+    disputeId: new mongoose.Types.ObjectId(),
+    decision: 'RESOLVED',
+    summary: 'Approved ₹1200 out of ₹3000',
+  });
+  assert.equal(mediatorAudit.validateSync(), undefined);
+
+  const dispute = new DisputeMediation({
+    tenancyId: new mongoose.Types.ObjectId(),
+    claimedDeductions: [
+      {
+        linkedItemId: 'item-1',
+        itemName: 'Wooden Wardrobe',
+        reason: 'Broken hinge',
+        evidencePhotoUrl: 'https://res.cloudinary.com/demo/image/upload/v1/damage.jpg',
+        claimedAmount: 1200,
+        tenantStatus: 'DISPUTED',
+        tenantCounterNote: 'Hinge was already loose at Move-In',
+        tenantEvidencePhotoUrl: 'https://res.cloudinary.com/demo/image/upload/v1/counter.jpg',
+      },
+    ],
+  });
+  assert.equal(dispute.validateSync(), undefined);
 });

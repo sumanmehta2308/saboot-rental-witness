@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import {
+  listAdminVerificationHistory,
   listPendingVerifications,
   reviewOwnerVerification,
   submitOwnerVerification,
@@ -33,6 +34,13 @@ router.get(
   requireAuth,
   requireSystemRole('ADMIN'),
   listPendingVerifications
+);
+
+router.get(
+  '/admin/verifications/history',
+  requireAuth,
+  requireSystemRole('ADMIN'),
+  listAdminVerificationHistory
 );
 
 router.patch(

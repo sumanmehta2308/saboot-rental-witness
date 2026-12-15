@@ -25,6 +25,7 @@ export function createApp() {
         return cb(null, false);
       },
       credentials: true,
+      maxAge: 86400,
     })
   );
   app.use(cookieParser());

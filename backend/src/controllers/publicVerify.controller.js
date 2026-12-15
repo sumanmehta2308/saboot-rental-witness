@@ -1,7 +1,7 @@
 import { Inspection } from '../models/Inspection.model.js';
 import { Building } from '../models/Building.model.js';
 import { Unit } from '../models/Unit.model.js';
-import { getRedisClient } from '../config/redis.js';
+import { runRedisFailOpen } from '../config/redis.js';
 import { AppError, asyncHandler } from '../middlewares/error.middleware.js';
 import { ensureDemoSeeded } from '../scripts/seed.js';
 
@@ -41,15 +41,10 @@ export const verifyBySealHash = asyncHandler(async (req, res) => {
   const { sealHash } = req.params;
   const cacheKey = `seal_cache:${sealHash}`;
 
-  try {
-    const redis = getRedisClient();
-    const cached = await redis.get(cacheKey);
-    if (cached) {
-      res.setHeader('Cache-Control', 'public, max-age=86400');
-      return res.json({ success: true, source: 'redis_cache', proof: JSON.parse(cached) });
-    }
-  } catch {
-    
+  const cached = await runRedisFailOpen((redis) => redis.get(cacheKey), null, 300);
+  if (cached) {
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    return res.json({ success: true, source: 'redis_cache', proof: JSON.parse(cached) });
   }
 
   const inspection = await Inspection.findOne({
@@ -70,12 +65,11 @@ export const verifyBySealHash = asyncHandler(async (req, res) => {
 
   const proof = buildZeroPiiProof(inspection, building, unit);
 
-  try {
-    const redis = getRedisClient();
-    await redis.set(cacheKey, JSON.stringify(proof), 'EX', CACHE_TTL_SECONDS);
-  } catch {
-    
-  }
+  runRedisFailOpen(
+    (redis) => redis.set(cacheKey, JSON.stringify(proof), 'EX', CACHE_TTL_SECONDS),
+    null,
+    300
+  ).catch(() => {});
 
   res.setHeader('Cache-Control', 'public, max-age=86400');
   return res.json({ success: true, source: 'database', proof });

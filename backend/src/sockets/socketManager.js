@@ -26,34 +26,36 @@ export async function initSocketServer(httpServer) {
   });
 
   if (process.env.REDIS_URL) {
-    try {
-      const pubClient = createRedisClient();
-      const subClient = pubClient.duplicate();
-      subClient.on('error', (err) => {
-        console.error('[Redis:SocketSub] Client error:', err.message);
-      });
-      io.adapter(createAdapter(pubClient, subClient));
+    Promise.resolve()
+      .then(async () => {
+        const pubClient = createRedisClient();
+        const subClient = pubClient.duplicate();
+        subClient.on('error', (err) => {
+          console.error('[Redis:SocketSub] Client error:', err.message);
+        });
+        io.adapter(createAdapter(pubClient, subClient));
 
-      const bridgeSubscriber = createRedisClient();
-      await bridgeSubscriber.subscribe(REALTIME_CHANNEL);
-      bridgeSubscriber.on('message', (channel, message) => {
-        if (channel !== REALTIME_CHANNEL) return;
-        try {
-          const parsed = JSON.parse(message);
-          if (parsed.scope === 'user' && parsed.userId) {
-            emitUserEvent(parsed.userId, parsed.event, parsed.payload);
-          } else if (parsed.tenancyId) {
-            emitTenancyEvent(parsed.tenancyId, parsed.event, parsed.payload);
+        const bridgeSubscriber = createRedisClient();
+        await bridgeSubscriber.subscribe(REALTIME_CHANNEL);
+        bridgeSubscriber.on('message', (channel, message) => {
+          if (channel !== REALTIME_CHANNEL) return;
+          try {
+            const parsed = JSON.parse(message);
+            if (parsed.scope === 'user' && parsed.userId) {
+              emitUserEvent(parsed.userId, parsed.event, parsed.payload);
+            } else if (parsed.tenancyId) {
+              emitTenancyEvent(parsed.tenancyId, parsed.event, parsed.payload);
+            }
+          } catch (err) {
+            console.warn('[Socket.io] Failed to parse bridge message:', err.message);
           }
-        } catch (err) {
-          console.warn('[Socket.io] Failed to parse bridge message:', err.message);
-        }
-      });
+        });
 
-      console.log('[Socket.io] Redis adapter & worker Pub/Sub bridge enabled');
-    } catch (err) {
-      console.warn('[Socket.io] Falling back to in-memory adapter:', err.message);
-    }
+        console.log('[Socket.io] Redis adapter & worker Pub/Sub bridge enabled');
+      })
+      .catch((err) => {
+        console.warn('[Socket.io] Falling back to in-memory adapter:', err.message);
+      });
   }
 
   io.use((socket, next) => {

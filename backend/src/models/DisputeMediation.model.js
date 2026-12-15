@@ -17,6 +17,8 @@ const claimedDeductionSchema = new mongoose.Schema(
       enum: ['PENDING', 'ACCEPTED', 'DISPUTED'],
       default: 'PENDING',
     },
+    tenantCounterNote: { type: String, default: '', trim: true },
+    tenantEvidencePhotoUrl: { type: String, default: null },
   },
   { _id: false }
 );
